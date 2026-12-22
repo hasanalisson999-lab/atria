@@ -1,21 +1,38 @@
-import { ChevronDown } from "lucide-react";
+import { CATEGORIES } from "@signal/shared";
+import { ChevronDown } from "@/components/icons";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { after, connection } from "next/server";
+import { connection } from "next/server";
 import { Suspense } from "react";
-import { BrandAvatar } from "@/components/brand-avatar";
-import { TrackButton } from "@/components/brands/track-button";
 import { ErrorState, SkeletonBlock } from "@/components/states";
 import { KeywordManager, type KeywordGroup } from "@/components/tracking/keyword-manager";
+import { SuggestedWatchBrands, type WatchSuggestion } from "@/components/tracking/suggested-watch-brands";
 import { TrackingApp } from "@/components/tracking/tracking-app";
+import { normName } from "@/lib/norm";
 import { getBrandList } from "@/lib/server/ads";
-import { refreshStale } from "@/lib/server/brand-sync";
 import { getKeywords } from "@/lib/server/data";
-import { getBackgroundSql, isUnavailable, withBudget } from "@/lib/server/db";
 import { getMyBrand } from "@/lib/server/my-brand";
-import { getWatchData } from "@/lib/server/tracking";
+import { getWatchData, type CompetitorMove } from "@/lib/server/tracking";
+
+const RELATED_NICHES: Record<string, string[]> = {
+  apparel: ["footwear", "fitness", "accessories"],
+  footwear: ["apparel", "fitness"],
+  fitness: ["apparel", "footwear", "wellness", "supplements"],
+  skincare: ["makeup", "haircare", "fragrance", "wellness"],
+  makeup: ["skincare", "fragrance", "haircare"],
+  haircare: ["skincare", "makeup", "wellness"],
+  fragrance: ["skincare", "makeup", "accessories"],
+  supplements: ["wellness", "fitness", "food"],
+  wellness: ["supplements", "fitness", "skincare", "home"],
+  accessories: ["apparel", "fragrance"],
+  home: ["wellness", "tech"],
+  food: ["supplements", "wellness"],
+  pets: ["home", "wellness"],
+  tech: ["fitness", "wellness", "home"],
+};
 
 export const metadata = { title: "Tracking" };
+export function generateStaticParams() { return [{slug:[]}]; }
 
 /** /tracking is the overview; /tracking/<brandId> opens one competitor (switching between them is client-side). */
 export default function TrackingPage({ params }: PageProps<"/tracking/[[...slug]]">) {
@@ -28,45 +45,42 @@ export default function TrackingPage({ params }: PageProps<"/tracking/[[...slug]
 
 function Skeleton() {
   return (
-    <div className="grid gap-12 lg:grid-cols-[232px_minmax(0,1fr)]">
-      <div className="hidden flex-col gap-2 lg:flex">
-        {Array.from({ length: 10 }).map((_, i) => (
-          <SkeletonBlock key={i} className="h-9 rounded-lg" />
-        ))}
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center justify-between gap-4">
+        <SkeletonBlock className="h-9 w-52 rounded-lg" />
+        <SkeletonBlock className="h-9 w-80 rounded-lg" />
+        <SkeletonBlock className="h-9 w-28 rounded-lg" />
       </div>
-      <div className="flex flex-col gap-8">
-        <SkeletonBlock className="h-24 w-2/3 rounded-2xl" />
-        <SkeletonBlock className="h-24 rounded-2xl" />
-        <SkeletonBlock className="h-64 rounded-2xl" />
+      <SkeletonBlock className="h-10 rounded-lg" />
+      <div className="flex flex-col gap-3">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <SkeletonBlock key={i} className="h-[92px] rounded-xl" />
+        ))}
       </div>
     </div>
   );
 }
 
 async function Tracking({ params }: { params: PageProps<"/tracking/[[...slug]]">["params"] }) {
-  await connection();
   const [{ slug = [] }, data, me] = await Promise.all([params, getWatchData(), getMyBrand()]);
-  // Competitors' newest ads keep arriving in the background (instant sources, never blocks the page).
-  after(async () => {
-    const sql = getBackgroundSql();
-    if (!isUnavailable(sql)) await withBudget(refreshStale(sql, { category: me?.category ?? null, max: 6 }).catch(() => 0), 90_000);
-  });
   if (!data.ok) return <ErrorState title="Tracking unavailable" reason={data.reason} />;
   if (slug.length > 1 || (slug[0] && !data.data.moves.some((m) => m.id === slug[0]))) redirect("/tracking");
   if (!data.data.moves.length) return <EmptyWatch />;
+  const renderedAt = data.data.generatedAt;
   return (
     <TrackingApp
       data={data.data}
+      now={renderedAt}
       brandName={me?.name ?? null}
       extras={
         <>
           <Suspense fallback={null}>
-            <Suggested category={me?.category ?? null} />
+            <Suggested moves={data.data.moves} profileCategory={me?.category ?? null} />
           </Suspense>
           <details className="group/kw border-t pt-8">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
               <span className="flex flex-col gap-0.5">
-                <span className="text-[1.05rem] font-semibold tracking-[-0.01em]">Discovery keywords</span>
+                <span className="text-base font-semibold tracking-[-0.01em]">Discovery keywords</span>
                 <span className="text-sm text-muted-foreground">Searched in the Ad Library to find brands you don&apos;t know yet</span>
               </span>
               <ChevronDown className="size-4 text-muted-foreground transition-transform group-open/kw:rotate-180" />
@@ -86,15 +100,15 @@ async function Tracking({ params }: { params: PageProps<"/tracking/[[...slug]]">
 function EmptyWatch() {
   return (
     <div className="mx-auto flex max-w-lg flex-col items-center gap-4 py-24 text-center">
-      <h1 className="text-[2rem] font-semibold tracking-[-0.03em]">Watch your competitors</h1>
-      <p className="text-[0.95rem] text-muted-foreground">
+      <h1 className="text-[32px] font-medium tracking-[-0.02em]">Watch your competitors</h1>
+      <p className="text-base text-muted-foreground">
         Track a brand and Atria follows every ad it runs: new launches, ads it switches off and creatives it scales. Your weekly read on what to test next.
       </p>
       <div className="flex gap-2">
-        <Link href="/brands" className="rounded-full bg-foreground px-5 py-2.5 text-sm font-medium text-background">
+        <Link href="/brands" className="rounded-lg bg-foreground px-5 py-3 text-sm font-medium text-background">
           Pick competitors
         </Link>
-        <Link href="/settings" className="rounded-full border px-5 py-2.5 text-sm font-medium">
+        <Link href="/settings" className="rounded-lg border px-5 py-3 text-sm font-medium">
           Edit competitors
         </Link>
       </div>
@@ -102,37 +116,95 @@ function EmptyWatch() {
   );
 }
 
-/** Brands in your category worth watching that you don't track yet. */
-async function Suggested({ category }: { category: string | null }) {
+/** Niche-matched brand suggestions based on the exact & adjacent niches of the brands the user follows. */
+async function Suggested({ moves, profileCategory }: { moves: CompetitorMove[]; profileCategory: string | null }) {
   await connection();
-  const list = await getBrandList(category ?? "brands");
-  if (!list.ok) return null;
-  const pick = list.data
-    .filter((b) => b.status !== "tracked" && b.thumbs.length > 0)
-    .sort((a, b) => b.new_14d - a.new_14d || b.active_ads - a.active_ads)
-    .slice(0, 6);
-  if (!pick.length) return null;
+  const followedIds = new Set(moves.map((m) => m.id));
+  const followedNames = new Set(moves.map((m) => normName(m.name)));
+  const nicheWeights = new Map<string, { count: number; sampleBrand: string }>();
+  for (const m of moves) {
+    if (!m.category) continue;
+    const prev = nicheWeights.get(m.category);
+    nicheWeights.set(m.category, { count: (prev?.count ?? 0) + 1, sampleBrand: prev?.sampleBrand ?? m.name });
+  }
+  if (profileCategory && !nicheWeights.has(profileCategory)) {
+    nicheWeights.set(profileCategory, { count: 1, sampleBrand: "" });
+  }
+  const primaryNiches = [...nicheWeights.entries()].sort((a, b) => b[1].count - a[1].count).map(([id]) => id);
+  const adjacentNiches = [...new Set(primaryNiches.flatMap((id) => RELATED_NICHES[id] ?? []).filter((id) => !nicheWeights.has(id)))];
+  const targetNiches = primaryNiches.length ? [...primaryNiches, ...adjacentNiches] : ["apparel", "footwear", "skincare", "wellness"];
+  const categoryLabel = (id: string) => CATEGORIES.find((c) => c.id === id)?.label ?? id;
+
+  const list = await getBrandList("brands");
+  const suggestions: WatchSuggestion[] = [];
+  const seenNames = new Set<string>(followedNames);
+
+  if (list.ok) {
+    const candidates = list.data
+      .filter((b) => !followedIds.has(b.id) && b.status !== "tracked" && b.status !== "ignored" && !seenNames.has(normName(b.name)))
+      .map((b) => {
+        const isPrimary = !!b.category && primaryNiches.includes(b.category);
+        const isAdjacent = !!b.category && adjacentNiches.includes(b.category);
+        const relevance = isPrimary ? 2 : isAdjacent ? 1 : 0;
+        return { b, relevance };
+      })
+      .filter(({ relevance }) => relevance > 0 || !primaryNiches.length)
+      .sort((a, b) => b.relevance - a.relevance || b.b.new_14d - a.b.new_14d || b.b.active_ads - a.b.active_ads || b.b.ads - a.b.ads);
+
+    for (const { b, relevance } of candidates) {
+      if (suggestions.length >= 6) break;
+      const catId = b.category ?? targetNiches[0] ?? "brands";
+      const catLabel = categoryLabel(catId);
+      const matchInfo = b.category ? nicheWeights.get(b.category) : null;
+      seenNames.add(normName(b.name));
+      suggestions.push({
+        key: `db:${b.id}`,
+        id: b.id,
+        name: b.name,
+        domain: b.domain,
+        logoUrl: b.logo_url,
+        logoSmall: b.logo_small,
+        categoryId: catId,
+        categoryLabel: catLabel,
+        reason: relevance === 2 && matchInfo?.sampleBrand ? `Similar to ${matchInfo.sampleBrand} · ${catLabel}` : `${catLabel} niche`,
+        liveAds: b.active_ads,
+        new14d: b.new_14d,
+      });
+    }
+  }
+
+  // Fill up to 6 niche-matched brand suggestions from our curated category catalog so "Worth watching" is always rich & relevant.
+  for (const catId of targetNiches) {
+    if (suggestions.length >= 6) break;
+    const cat = CATEGORIES.find((c) => c.id === catId);
+    if (!cat) continue;
+    const matchInfo = nicheWeights.get(catId);
+    for (const brand of cat.brands) {
+      if (suggestions.length >= 6) break;
+      const n = normName(brand.name);
+      if (seenNames.has(n)) continue;
+      seenNames.add(n);
+      suggestions.push({
+        key: `cat:${catId}:${n}`,
+        id: null,
+        name: brand.name,
+        domain: null,
+        logoUrl: null,
+        logoSmall: null,
+        categoryId: catId,
+        categoryLabel: cat.label,
+        reason: matchInfo?.sampleBrand ? `Similar to ${matchInfo.sampleBrand} · ${cat.label}` : `${cat.label} niche`,
+        liveAds: 0,
+        new14d: 0,
+      });
+    }
+  }
+
   return (
-    <section className="flex flex-col gap-5 border-t pt-8">
-      <div className="flex flex-col gap-0.5">
-        <h2 className="text-[1.05rem] font-semibold tracking-[-0.01em]">Worth watching</h2>
-        <p className="text-sm text-muted-foreground">Active brands in your category you don&apos;t track yet</p>
-      </div>
-      <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-        {pick.map((b) => (
-          <li key={b.id} className="flex items-center gap-3 border-b py-3">
-            <BrandAvatar name={b.name} src={b.logo_url} fallbackSrc={b.logo_small} className="size-8" />
-            <Link href={`/brands/${b.id}`} className="flex min-w-0 flex-1 flex-col hover:underline">
-              <span className="truncate text-sm font-medium">{b.name}</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {b.active_ads} live{b.new_14d ? ` · ${b.new_14d} new in 14 days` : ""}
-              </span>
-            </Link>
-            <TrackButton brandId={b.id} status={b.status} size="sm" />
-          </li>
-        ))}
-      </ul>
-    </section>
+    <SuggestedWatchBrands
+      suggestions={suggestions}
+      followedNiches={primaryNiches.map(categoryLabel)}
+    />
   );
 }
 

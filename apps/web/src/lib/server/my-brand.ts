@@ -1,4 +1,5 @@
 import "server-only";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { categoryById, normName } from "@signal/shared";
 import { emptyBrand, priceBand, type MyBrand } from "@/lib/my-brand";
 import type { FeedFit } from "./ads";
@@ -12,19 +13,21 @@ interface Store {
 const KEY = "my_brands";
 
 /** The legacy single profile (Settings → Brand) becomes the first brand, not yet onboarded. */
-async function legacy(sql: Exclude<ReturnType<typeof getSql>, { reason: string }>): Promise<MyBrand | null> {
-  const [row] = await sql<{ value: Record<string, string> }[]>`select value from public.app_settings where key = 'brand_profile'`;
-  const v = row?.value;
+function legacy(v: Record<string, string> | undefined): MyBrand | null {
   if (!v?.name) return null;
   return { ...emptyBrand("b1"), name: v.name, products: v.products ?? "", audience: v.audience ?? "", voice: v.voice ?? "", offers: v.offers ?? "" };
 }
 
 export async function readStore(): Promise<Store> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag("brand-profile");
   const sql = getSql();
   if (isUnavailable(sql)) return { activeId: null, items: [] };
-  const [row] = await sql<{ value: Store }[]>`select value from public.app_settings where key = ${KEY}`;
-  if (row?.value?.items) return { activeId: row.value.activeId, items: row.value.items.map((b) => ({ ...emptyBrand(b.id), ...b })) };
-  const old = await legacy(sql);
+  const rows = await sql<{ key: string; value: Store | Record<string, string> }[]>`select key,value from public.app_settings where key in (${KEY}, 'brand_profile')`;
+  const value = rows.find(row => row.key === KEY)?.value as Store | undefined;
+  if (value?.items) return { activeId: value.activeId, items: value.items.map((b) => ({ ...emptyBrand(b.id), ...b })) };
+  const old = legacy(rows.find(row => row.key === "brand_profile")?.value as Record<string, string> | undefined);
   return old ? { activeId: old.id, items: [old] } : { activeId: null, items: [] };
 }
 
@@ -40,6 +43,7 @@ export async function writeStore(store: Store): Promise<void> {
     await sql`insert into public.app_settings (key, value) values ('brand_profile', ${JSON.stringify(legacyValue)}::text::jsonb)
               on conflict (key) do update set value = excluded.value, updated_at = now()`;
   }
+  revalidateTag("brand-profile", { expire: 0 });
 }
 
 /** The active brand, or null when you haven't onboarded yet. */
@@ -76,6 +80,9 @@ export function brandBrief(b: MyBrand): string {
 
 /** Feed personalization for a brand: its competitors' brand ids, price band and keywords. */
 export async function feedFitFor(b: MyBrand): Promise<FeedFit> {
+  "use cache";
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag("brand-profile");
   const sql = getSql();
   const norms = b.competitors.map((c) => normName(c)).filter(Boolean);
   const ids =

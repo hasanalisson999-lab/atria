@@ -1,10 +1,11 @@
 import { z } from "zod";
+import { isScraperRemoved } from "./sources/source-config.ts";
 
 /**
  * Env handling. Values are NEVER logged or returned to the UI — only "configured / missing".
  */
 
-export type EnvGroup = "supabase" | "database" | "r2" | "gemini" | "llm" | "scrapers" | "anthropic" | "voyage" | "transcription" | "meta" | "apify" | "guardrails";
+export type EnvGroup = "supabase" | "database" | "r2" | "gemini" | "llm" | "scrapers" | "webscrapers" | "anthropic" | "voyage" | "transcription" | "meta" | "apify" | "guardrails";
 
 interface EnvKeySpec {
   key: string;
@@ -54,6 +55,17 @@ export const ENV_KEYS: EnvKeySpec[] = [
   { key: "ADYNTEL_API_KEY", group: "scrapers", label: "Adyntel key (50 free credits)", phase: 1, optional: true },
   { key: "ADYNTEL_EMAIL", group: "scrapers", label: "Adyntel account email", phase: 1, optional: true },
   { key: "METAPI_API_KEY", group: "scrapers", label: "Metapi key (3,000 ads/month free)", phase: 1, optional: true },
+  { key: "SOCIAVAULT_API_KEY", group: "scrapers", label: "SociaVault key (50 trial credits)", phase: 1, optional: true },
+  { key: "SCRAPEBADGER_API_KEY", group: "scrapers", label: "ScrapeBadger key (1,000 trial credits)", phase: 1, optional: true },
+  { key: "SCRAPPA_API_KEY", group: "scrapers", label: "Scrappa key (500 monthly credits)", phase: 1, optional: true },
+  { key: "APISH_API_KEY", group: "scrapers", label: "API.SH key (1,000 monthly credits)", phase: 1, optional: true },
+  { key: "SOCIALSCRAPE_API_KEY", group: "scrapers", label: "SocialScrape key (100 starter credits)", phase: 1, optional: true },
+  { key: "TAPLINE_API_KEY", group: "scrapers", label: "Tapline key (100 starter credits)", phase: 1, optional: true },
+  { key: "FOREPLAY_API_KEY", group: "scrapers", label: "Foreplay API key", phase: 1, optional: true },
+  { key: "MONID_API_KEY", group: "scrapers", label: "Monid API key (primary TikTok + YouTube scraper & Meta fallback)", phase: 1, optional: true },
+  { key: "CONTEXT_DEV_API_KEY", group: "webscrapers", label: "Context.dev account 1 API key (website and product scraper)", phase: 1, optional: true },
+  { key: "CONTEXT_DEV_API_KEY_2", group: "webscrapers", label: "Context.dev account 2 API key (separate allowance)", phase: 1, optional: true },
+  { key: "ADLIB_API_KEY", group: "scrapers", label: "AdLib key (conservative starter-credit cap)", phase: 1, optional: true },
   { key: "ANTHROPIC_API_KEY", group: "anthropic", label: "Anthropic API key (paid, not used in free mode)", phase: 2, optional: true },
   { key: "VOYAGE_API_KEY", group: "voyage", label: "Voyage AI API key", phase: 2 },
   { key: "ELEVENLABS_API_KEY", group: "transcription", label: "ElevenLabs API key (optional; Gemini transcribes in free mode)", phase: 2, optional: true },
@@ -73,7 +85,7 @@ export interface EnvKeyStatus {
 }
 
 export function envStatus(env: Record<string, string | undefined> = process.env): EnvKeyStatus[] {
-  return ENV_KEYS.map((spec) => {
+  return ENV_KEYS.filter(spec => !isScraperRemoved(spec.key, env)).map((spec) => {
     const raw = env[spec.key]?.trim();
     const base = { key: spec.key, group: spec.group, label: spec.label, phase: spec.phase, optional: !!spec.optional };
     if (!raw) return { ...base, state: "missing" as const };

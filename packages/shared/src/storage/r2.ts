@@ -1,4 +1,4 @@
-import { GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand, HeadBucketCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 /** Cloudflare R2 via the S3-compatible API. Winner media is copied here because Meta CDN URLs expire. */
 export interface R2Config {
@@ -34,12 +34,29 @@ export class R2Storage {
     }
   }
 
-  async put(key: string, body: Uint8Array | Buffer | string, contentType: string): Promise<void> {
-    await this.client.send(new PutObjectCommand({ Bucket: this.cfg.bucket, Key: key, Body: body, ContentType: contentType }));
+  async put(key: string, body: Uint8Array | Buffer | string, contentType: string, signal?: AbortSignal): Promise<void> {
+    await this.client.send(new PutObjectCommand({ Bucket: this.cfg.bucket, Key: key, Body: body, ContentType: contentType }), { abortSignal: signal });
   }
 
-  async get(key: string) {
-    return this.client.send(new GetObjectCommand({ Bucket: this.cfg.bucket, Key: key }));
+  async get(key: string, range?: string, signal?: AbortSignal) {
+    return this.client.send(new GetObjectCommand({ Bucket: this.cfg.bucket, Key: key, ...(range ? { Range: range } : {}) }), { abortSignal: signal });
+  }
+
+  async deleteObjects(keys: string[], signal?: AbortSignal): Promise<number> {
+    const unique = [...new Set(keys.filter(Boolean))];
+    let deleted = 0;
+    for (let i = 0; i < unique.length; i += 500) {
+      const batch = unique.slice(i, i + 500);
+      await this.client.send(
+        new DeleteObjectsCommand({
+          Bucket: this.cfg.bucket,
+          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+        }),
+        { abortSignal: signal },
+      );
+      deleted += batch.length;
+    }
+    return deleted;
   }
 }
 

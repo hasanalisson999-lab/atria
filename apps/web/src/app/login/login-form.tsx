@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 
@@ -33,12 +34,13 @@ export function LoginForm() {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         placeholder="Password"
-        className="h-12 rounded-2xl border bg-surface px-4 text-sm outline-none transition-[border-color,box-shadow] focus:border-pink/60 focus:shadow-[0_0_0_4px_var(--pink-soft)]"
+        aria-label="Password"
+        className="h-11 rounded-full border border-foreground/32 bg-transparent px-5 text-base outline-none transition-colors placeholder:text-muted-foreground hover:border-foreground/60 focus:border-foreground focus:bg-card"
       />
       {error && <p className="text-sm text-destructive">{error}</p>}
-      <button disabled={!password || pending} className="inline-flex h-12 items-center justify-center gap-2 rounded-2xl bg-ink text-sm font-semibold text-ink-foreground transition-[transform,opacity] active:scale-[0.98] disabled:opacity-50">
-        {pending ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />} Open Atria
-      </button>
+      <Button type="submit" variant="primary" size="lg" disabled={!password} loading={pending} iconEnd={<ArrowRight />}>
+        Open Atria
+      </Button>
     </form>
   );
 }

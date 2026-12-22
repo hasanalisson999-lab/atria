@@ -1,19 +1,6 @@
 "use client";
 
-import {
-  Check,
-  CheckSquare,
-  ChevronDown,
-  Copy,
-  FolderInput,
-  Link2,
-  Loader2,
-  Plus,
-  Search,
-  Sparkles,
-  Trash,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CheckSquare, ChevronDown, Copy, FolderInput, Link2, Loader2, Plus, Search, Sparkles, Trash, X } from "@/components/icons";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -41,6 +28,10 @@ import type { FeedAd } from "@/lib/server/ads";
 import type { BoardDetail, BoardSummary } from "@/lib/server/boards";
 import { useUrlState } from "@/lib/url-state";
 import { sized } from "@/lib/media";
+import { Art, type ArtName } from "@/components/art/objects";
+import { Hero, type Tone } from "@/components/shell/hero";
+import { Button } from "@/components/ui/button";
+import { PickMenu, SearchField } from "@/components/ui/controls";
 import { cn } from "@/lib/utils";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -48,11 +39,13 @@ const COLORS = ["pink", "lime", "sky", "amber", "violet", "slate"] as const;
 const DOT: Record<string, string> = {
   pink: "bg-pink",
   lime: "bg-lime",
-  sky: "bg-sky-400",
-  amber: "bg-amber-400",
-  violet: "bg-violet-400",
-  slate: "bg-slate-400",
+  sky: "bg-pink",
+  amber: "bg-warn",
+  violet: "bg-pink",
+  slate: "bg-muted-foreground/50",
 };
+/** The block colour that goes with each board colour. */
+const BOARD_TONE: Record<string, Tone> = { pink: "pink", lime: "green", green: "green", amber: "yellow", yellow: "yellow", orange: "red", red: "red", blue: "blue", sky: "blue", violet: "pink", purple: "pink", ink: "stone", gray: "stone", slate: "stone" };
 const TEMPLATES = [
   { name: "Hooks to steal", hint: "Openers worth testing" },
   { name: "UGC references", hint: "Creator-style ads" },
@@ -117,8 +110,8 @@ export function BoardsApp({
   recent: FeedAd[];
 }) {
   return (
-    <div className="grid gap-8 lg:grid-cols-[232px_minmax(0,1fr)] lg:gap-12">
-      <Rail boards={boards} currentId={current?.board.id ?? null} />
+    <div className="ui-boards-layout flex min-w-0 flex-col gap-7">
+      {current && <BoardSwitch boards={boards} currentId={current.board.id} />}
       <div className="min-w-0">
         <motion.div
           key={current?.board.id ?? "all"}
@@ -160,105 +153,51 @@ function useCreate() {
   return { create, busy };
 }
 
-function Rail({
-  boards,
-  currentId,
-}: {
-  boards: BoardSummary[];
-  currentId: string | null;
-}) {
+/** Way back to all boards, and straight across to another one. */
+function BoardSwitch({ boards, currentId }: { boards: BoardSummary[]; currentId: string }) {
+  const router = useRouter();
+  return (
+    <nav aria-label="Boards" className="-mb-3 flex items-center gap-1">
+      <Button variant="ghost" className="-ml-4" asChild>
+        <Link href="/boards">
+          <ArrowLeft /> All boards
+        </Link>
+      </Button>
+      {boards.length > 1 && <PickMenu align="start" label="Board" value={currentId} onChange={(id) => router.push(`/boards/${id}`)} options={boards.map((b) => ({ id: b.id, label: b.name, count: b.items }))} />}
+    </nav>
+  );
+}
+
+/** The button turns into the name field in place. */
+function NewBoard() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const { create, busy } = useCreate();
-  const saved = boards.reduce((n, b) => n + b.items, 0);
+  if (!adding) return <Button variant="primary" icon={<Plus />} onClick={() => setAdding(true)}>New board</Button>;
   return (
-    <aside className="lg:sticky lg:top-20 lg:h-[calc(100dvh-6.5rem)]">
-      <nav aria-label="Boards" className="flex h-full flex-col gap-4">
-        <Link
-          href="/boards"
-          aria-current={!currentId ? "page" : undefined}
-          className={cn(
-            "flex h-9 items-center justify-between rounded-lg px-3 text-sm font-medium transition-colors",
-            !currentId
-              ? "bg-secondary text-foreground"
-              : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
-          )}
-        >
-          All boards{" "}
-          <span className="text-xs font-normal text-muted-foreground tabular-nums">
-            {saved}
-          </span>
-        </Link>
-        <span className="px-3 text-[0.68rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
-          Boards · {boards.length}
-        </span>
-        <ol className="no-scrollbar -mx-1 -mt-2 flex gap-1 overflow-x-auto px-1 lg:min-h-0 lg:flex-1 lg:flex-col lg:gap-px lg:overflow-y-auto">
-          {boards.map((b) => {
-            const on = b.id === currentId;
-            return (
-              <li key={b.id} className="shrink-0">
-                <Link
-                  href={`/boards/${b.id}`}
-                  aria-current={on ? "page" : undefined}
-                  className={cn(
-                    "flex h-9 items-center gap-2.5 rounded-lg px-3 text-sm transition-colors",
-                    on
-                      ? "bg-secondary font-semibold text-foreground"
-                      : "text-foreground/80 hover:bg-secondary/60",
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "size-2 shrink-0 rounded-full",
-                      DOT[b.color] ?? DOT.pink,
-                    )}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{b.name}</span>
-                  <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                    {b.items}
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-        {adding ? (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              if (await create(name)) {
-                setName("");
-                setAdding(false);
-              }
-            }}
-            className="flex items-center gap-1 rounded-lg border bg-card px-2 focus-within:border-foreground/25"
-          >
-            <input
-              autoFocus
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setAdding(false)}
-              onBlur={() => !name.trim() && setAdding(false)}
-              maxLength={60}
-              placeholder="Board name"
-              className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground/60"
-            />
-            {busy ? (
-              <Loader2 className="size-4 animate-spin text-muted-foreground" />
-            ) : (
-              <span className="text-[0.7rem] text-muted-foreground">Enter</span>
-            )}
-          </form>
-        ) : (
-          <button
-            onClick={() => setAdding(true)}
-            className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-secondary/60 hover:text-foreground"
-          >
-            <Plus className="size-4" /> New board
-          </button>
-        )}
-      </nav>
-    </aside>
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (await create(name)) {
+          setName("");
+          setAdding(false);
+        }
+      }}
+      className="flex items-center gap-2"
+    >
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setAdding(false)}
+        onBlur={() => !name.trim() && setAdding(false)}
+        maxLength={60}
+        aria-label="Board name"
+        placeholder="Board name"
+        className="h-9 w-60 rounded-full border border-foreground bg-card px-4 text-sm outline-none placeholder:text-muted-foreground"
+      />
+      <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>Create</Button>
+    </form>
   );
 }
 
@@ -278,10 +217,10 @@ function Section({
   className?: string;
 }) {
   return (
-    <section className={cn("flex flex-col gap-5 border-t pt-8", className)}>
+    <section className={cn("flex flex-col gap-5", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div className="flex flex-col gap-0.5">
-          <h2 className="text-[1.05rem] font-semibold tracking-[-0.01em]">
+          <h2 className="font-display text-lg font-semibold tracking-[-0.02em]">
             {title}
           </h2>
           {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
@@ -345,232 +284,127 @@ function Popover({
 
 // ------------------------------------------------------------------ overview
 
+/** The first ads on the board, whole. A board without any shows the crate on its own colour. */
 function Cover({ b }: { b: BoardSummary }) {
-  const c = b.covers.slice(0, 3);
+  const [failed, setFailed] = useState<string[]>([]);
+  const covers = [...new Set(b.covers)].filter((src) => !failed.includes(src)).slice(0, 3);
+  if (!covers.length)
+    return (
+      <div data-tone={BOARD_TONE[b.color] ?? "blue"} className="tone-fill grid h-52 place-items-center overflow-hidden">
+        <Art name="crate" className="size-28 transition-transform duration-500 ease-[var(--ease-out-quart)] group-hover/b:-translate-y-1 group-hover/b:-rotate-3" />
+      </div>
+    );
   return (
-    <div className="grid aspect-[4/3] grid-cols-3 grid-rows-2 gap-1 overflow-hidden rounded-xl bg-secondary">
-      {c.length === 0 ? (
-        <span className="col-span-3 row-span-2 grid place-items-center text-sm text-muted-foreground">
-          Empty board
-        </span>
-      ) : (
-        c.map((src, k) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            key={src}
-            src={sized(src, 640)}
-            onError={(e) => e.currentTarget.src !== src && (e.currentTarget.src = src)}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className={cn(
-              "size-full object-cover transition-transform duration-500 ease-[var(--ease-out-quart)] group-hover/b:scale-[1.03]",
-              k === 0 &&
-                (c.length === 1
-                  ? "col-span-3 row-span-2"
-                  : "col-span-2 row-span-2"),
-              c.length === 2 && k === 1 && "row-span-2",
-            )}
-          />
-        ))
-      )}
+    <div className="flex h-52 items-start justify-start gap-2 overflow-hidden p-4 pb-0">
+      {covers.map((src) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={src}
+          src={sized(src, 640)}
+          onError={({ currentTarget }) => {
+            if (!currentTarget.dataset.original) {
+              currentTarget.dataset.original = "1";
+              currentTarget.src = src;
+            } else setFailed((urls) => [...urls, src]);
+          }}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          className="h-full max-w-[calc((100%-1rem)/3)] object-contain object-top transition-transform duration-500 ease-[var(--ease-out-quart)] group-hover/b:-translate-y-1"
+        />
+      ))}
     </div>
   );
 }
 
-function Overview({
-  boards,
-  recent,
-}: {
-  boards: BoardSummary[];
-  recent: FeedAd[];
-}) {
+function Overview({ boards, recent }: { boards: BoardSummary[]; recent: FeedAd[] }) {
   const { create, busy } = useCreate();
   const saved = boards.reduce((n, b) => n + b.items, 0);
   const have = new Set(boards.map((b) => b.name.toLowerCase()));
   const templates = TEMPLATES.filter((t) => !have.has(t.name.toLowerCase()));
-
-  if (!boards.length)
-    return (
-      <div className="flex flex-col gap-12">
-        <header className="flex max-w-2xl flex-col gap-4">
-          <span className="text-[0.78rem] font-medium text-muted-foreground">
-            Boards
-          </span>
-          <h1 className="text-[2.3rem] leading-[1.1] font-semibold tracking-[-0.035em] text-balance sm:text-[2.9rem]">
-            Collect the ads worth stealing.{" "}
-            <span className="text-muted-foreground">
-              Then let AI tell you why they work.
-            </span>
-          </h1>
-        </header>
-        <ol className="grid border-y sm:grid-cols-3">
-          {[
-            [
-              "Save",
-              "Press Save on any ad in Discover, Tracking or a brand page and pick a board.",
-            ],
-            [
-              "Sort",
-              "Add notes, move ads between boards, and filter by brand or format.",
-            ],
-            [
-              "Learn",
-              "Each board gets an AI read: what the ads share and three concepts for your brand.",
-            ],
-          ].map(([t, d], i) => (
-            <li
-              key={t}
-              className={cn(
-                "flex flex-col gap-1.5 py-6",
-                i > 0 && "sm:border-l sm:pl-6",
-                i > 0 && "max-sm:border-t",
-              )}
-            >
-              <span className="text-xs text-muted-foreground tabular-nums">
-                0{i + 1}
-              </span>
-              <span className="font-semibold">{t}</span>
-              <span className="text-sm text-muted-foreground">{d}</span>
-            </li>
-          ))}
-        </ol>
-        <Section
-          title="Start with a board"
-          hint="One click creates it. You can rename it any time."
-          className="border-t-0 pt-0"
-        >
-          <Templates
-            list={templates}
-            onPick={(n) => void create(n)}
-            busy={busy}
-          />
-        </Section>
-      </div>
-    );
+  const [filter, setFilter] = useState("");
+  const matches = boards.filter((board) => board.name.toLowerCase().includes(filter.trim().toLowerCase()));
 
   return (
     <div className="flex flex-col gap-12">
-      <header className="flex flex-col gap-3">
-        <span className="text-[0.78rem] font-medium text-muted-foreground">
-          Boards
-        </span>
-        <h1 className="text-[2.3rem] leading-[1.1] font-semibold tracking-[-0.035em] sm:text-[2.6rem]">
-          {saved} saved ad{saved === 1 ? "" : "s"}{" "}
-          <span className="text-muted-foreground">
-            across {boards.length} board{boards.length === 1 ? "" : "s"}.
-          </span>
-        </h1>
-      </header>
+      <Hero
+        label="Boards"
+        tone="blue"
+        title={saved > 0 ? <>{saved.toLocaleString("en-US")} {saved === 1 ? "ad" : "ads"} worth <em>keeping</em>.</> : <>Keep the ads worth <em>stealing</em> from.</>}
+        notes={["collect", "sort", "brief"]}
+        art={[["crate", 20, 12, 136, -4], ["books", 62, 44, 108, 6], ["heart", 60, 8, 44, 10], ["asterisk", 8, 68, 42], ["cloud", 80, 4, 58]]}
+        actions={
+          <>
+            <NewBoard />
+            {boards.length > 3 && <SearchField value={filter} onChange={setFilter} aria-label="Filter boards" placeholder="Board name" />}
+          </>
+        }
+      />
 
-      <ul className="grid gap-x-6 gap-y-9 sm:grid-cols-2 xl:grid-cols-3">
-        {boards.map((b, i) => (
-          <motion.li
-            key={b.id}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              delay: Math.min(i, 8) * 0.04,
-              duration: 0.4,
-              ease: EASE,
-            }}
-          >
-            <Link
-              href={`/boards/${b.id}`}
-              className="group/b flex flex-col gap-3"
-            >
+      {!!boards.length && !matches.length && <p className="text-sm text-muted-foreground">No board is called that.</p>}
+      <ul className="-mt-4 grid gap-2 empty:hidden sm:grid-cols-2 xl:grid-cols-3">
+        {matches.map((b, i) => (
+          <motion.li key={b.id} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 8) * 0.03, duration: 0.35, ease: EASE }}>
+            <Link href={`/boards/${b.id}`} className="group/b flex h-full flex-col border bg-card outline-none transition-colors duration-150 hover:border-foreground focus-visible:border-foreground">
               <Cover b={b} />
-              <div className="flex items-start gap-3">
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center gap-2 font-semibold">
-                    <span
-                      className={cn(
-                        "size-2 shrink-0 rounded-full",
-                        DOT[b.color] ?? DOT.pink,
-                      )}
-                    />
-                    <span className="truncate group-hover/b:underline">
-                      {b.name}
-                    </span>
+              <span className="mt-auto flex items-end gap-4 border-t p-4">
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate font-display text-lg leading-6 font-semibold tracking-[-0.02em]">{b.name}</span>
+                  <span className="truncate text-[13px] text-muted-foreground tabular-nums">
+                    {b.items} {b.items === 1 ? "ad" : "ads"}
+                    {b.brands ? ` from ${b.brands} ${b.brands === 1 ? "brand" : "brands"}` : ""}, updated {ago(b.updated_at)}
                   </span>
-                  <span className="text-sm text-muted-foreground">
-                    {b.items} ad{b.items === 1 ? "" : "s"}
-                    {b.brands
-                      ? ` · ${b.brands} brand${b.brands === 1 ? "" : "s"}`
-                      : ""}{" "}
-                    · {ago(b.updated_at)}
-                  </span>
-                </div>
-                {b.logos.length > 0 && (
-                  <span className="flex -space-x-1.5 pt-0.5">
-                    {b.logos.slice(0, 3).map((l) => (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        key={l}
-                        src={l}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="size-6 rounded-full bg-card object-cover ring-2 ring-background"
-                      />
-                    ))}
-                  </span>
-                )}
-              </div>
+                </span>
+                <ArrowRight className="size-5 shrink-0 transition-transform duration-300 ease-[var(--ease-out-quart)] group-hover/b:translate-x-1" />
+              </span>
             </Link>
           </motion.li>
         ))}
       </ul>
 
       {recent.length > 0 && (
-        <Section
-          title="Recently saved"
-          hint="The latest ads you saved, across every board"
-        >
+        <Section title="Recently saved">
           <AdGrid ads={recent} />
         </Section>
       )}
 
       {templates.length > 0 && (
-        <Section title="More boards to start" hint="One click creates it">
-          <Templates
-            list={templates}
-            onPick={(n) => void create(n)}
-            busy={busy}
-          />
+        <Section title="Start from a template">
+          <Templates list={templates} onPick={(n) => void create(n)} busy={busy} />
         </Section>
       )}
     </div>
   );
 }
 
-function Templates({
-  list,
-  onPick,
-  busy,
-}: {
-  list: typeof TEMPLATES;
-  onPick: (name: string) => void;
-  busy: boolean;
-}) {
+const TEMPLATE_LOOKS: { tone: Tone; art: ArtName }[] = [
+  { tone: "pink", art: "clapper" },
+  { tone: "yellow", art: "megaphone" },
+  { tone: "red", art: "calculator" },
+  { tone: "blue", art: "shoe" },
+  { tone: "stone", art: "books" },
+  { tone: "green", art: "gem" },
+];
+
+/** Ready-named boards as colour blocks. */
+function Templates({ list, onPick, busy }: { list: typeof TEMPLATES; onPick: (name: string) => void; busy: boolean }) {
   return (
-    <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
-      {list.map((t) => (
-        <li key={t.name}>
-          <button
-            disabled={busy}
-            onClick={() => onPick(t.name)}
-            className="group/t flex w-full items-center gap-3 border-b py-3 text-left disabled:opacity-50"
-          >
-            <span className="grid size-8 place-items-center rounded-lg bg-secondary text-muted-foreground transition-colors group-hover/t:bg-foreground group-hover/t:text-background">
-              <Plus className="size-4" />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="text-sm font-medium">{t.name}</span>
-              <span className="text-xs text-muted-foreground">{t.hint}</span>
-            </span>
-          </button>
-        </li>
-      ))}
+    <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {list.map((t, i) => {
+        const { tone, art } = TEMPLATE_LOOKS[i % TEMPLATE_LOOKS.length]!;
+        return (
+          <li key={t.name}>
+            <button disabled={busy} onClick={() => onPick(t.name)} data-tone={tone} className="group tone-fill relative flex h-44 w-full flex-col justify-between overflow-hidden p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-50">
+              <span className="flex max-w-[24ch] flex-col gap-1">
+                <span className="font-display text-lg leading-6 font-semibold tracking-[-0.02em]">{t.name}</span>
+                <span className="text-[13px] leading-5">{t.hint}</span>
+              </span>
+              <Plus className="size-5 transition-transform duration-300 ease-[var(--ease-out-quart)] group-hover:rotate-90" />
+              <Art name={art} className="absolute right-4 bottom-4 size-20 transition-transform duration-500 ease-[var(--ease-out-quart)] group-hover:-translate-y-1 group-hover:-rotate-6" />
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -619,10 +453,10 @@ function BoardView({
 
   return (
     <div className="flex flex-col gap-10">
-      <header className="flex flex-col gap-5">
+      <header className="-mx-4 flex flex-col gap-6 border-b px-4 pb-8 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
               <Popover
                 trigger={(open, toggle) => (
                   <button
@@ -630,7 +464,7 @@ function BoardView({
                     aria-label="Board colour"
                     title="Board colour"
                     className={cn(
-                      "size-3.5 shrink-0 rounded-full ring-offset-2 ring-offset-background transition-shadow hover:ring-2 hover:ring-border",
+                      "size-3.5 shrink-0 rounded-lg ring-offset-2 ring-offset-background transition-shadow hover:ring-2 hover:ring-border",
                       DOT[color] ?? DOT.pink,
                       open && "ring-2 ring-border",
                     )}
@@ -649,7 +483,7 @@ function BoardView({
                           void patch({ color: c });
                         }}
                         className={cn(
-                          "grid size-7 place-items-center rounded-full",
+                          "grid size-7 place-items-center rounded-lg",
                           DOT[c],
                         )}
                       >
@@ -661,7 +495,7 @@ function BoardView({
                   </div>
                 )}
               </Popover>
-              <span className="text-[0.78rem] font-medium text-muted-foreground">
+              <span className="text-[13px] font-medium text-muted-foreground">
                 {ads.length} ad{ads.length === 1 ? "" : "s"}
                 {brands ? ` · ${brands} brand${brands === 1 ? "" : "s"}` : ""} ·
                 updated {ago(board.updated_at)}
@@ -677,7 +511,7 @@ function BoardView({
                 setName(v);
                 if (!(await patch({ name: v }))) setName(prev);
               }}
-              className="text-[2.1rem] leading-tight font-semibold tracking-[-0.03em] sm:text-[2.5rem]"
+              className="headline text-[32px] leading-[1.02] sm:text-[44px]"
             />
             <EditableText
               label="description"
@@ -687,7 +521,7 @@ function BoardView({
                 setDescription(v);
                 void patch({ description: v });
               }}
-              className="max-w-2xl text-[0.98rem] text-muted-foreground"
+              className="max-w-2xl text-base text-muted-foreground"
             />
           </div>
           <div className="flex items-center gap-1.5">
@@ -699,7 +533,7 @@ function BoardView({
                 setLinkCopied(true);
                 setTimeout(() => setLinkCopied(false), 1400);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              data-variant="outline" className="atria-btn"
             >
               {linkCopied ? (
                 <Check className="size-4 text-ok" />
@@ -722,7 +556,7 @@ function BoardView({
                 router.refresh();
               }}
               className={cn(
-                "inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm transition-colors",
+                "inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm transition-colors",
                 confirmDel
                   ? "bg-destructive text-white"
                   : "text-muted-foreground hover:bg-secondary hover:text-foreground",
@@ -734,7 +568,7 @@ function BoardView({
           </div>
         </div>
 
-        <div role="tablist" className="flex gap-6 border-b">
+        <div role="tablist" className="flex gap-5 overflow-x-auto border-b">
           {(
             [
               ["ads", `Ads ${ads.length}`],
@@ -940,8 +774,8 @@ function AdsTab({
 
   if (!ads.length)
     return (
-      <div className="flex flex-col items-start gap-4 border-y py-12">
-        <p className="text-[1.15rem] font-semibold">This board is empty</p>
+      <div className="flex flex-col items-center gap-4 rounded-2xl border p-8 text-center sm:p-12">
+        <p className="text-xl font-semibold">This board is empty</p>
         <p className="max-w-md text-sm text-muted-foreground">
           Press Save on any ad in Discover, Tracking or a brand page and tick
           this board. It shows up here straight away.
@@ -949,13 +783,13 @@ function AdsTab({
         <div className="flex gap-2">
           <Link
             href="/discover"
-            className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background"
+            className="rounded-lg bg-foreground px-4 py-2 text-sm font-medium text-background"
           >
             Browse Discover
           </Link>
           <Link
             href="/tracking"
-            className="rounded-full border px-4 py-2 text-sm font-medium"
+            className="rounded-lg border px-4 py-2 text-sm font-medium"
           >
             Competitors&apos; latest ads
           </Link>
@@ -973,7 +807,7 @@ function AdsTab({
     <div className="flex flex-col gap-6">
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-full border bg-card px-3.5 focus-within:border-foreground/25 sm:max-w-xs">
+        <label className="flex h-9 min-w-[200px] flex-1 items-center gap-2 rounded-lg border bg-card px-3 focus-within:border-foreground/25 sm:max-w-xs">
           <Search className="size-4 text-muted-foreground" />
           <input
             value={q}
@@ -997,7 +831,7 @@ function AdsTab({
               <button
                 onClick={toggle}
                 className={cn(
-                  "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm transition-colors",
+                  "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors",
                   brand !== "all"
                     ? "border-foreground/25 bg-secondary font-medium"
                     : "text-muted-foreground hover:text-foreground",
@@ -1027,7 +861,7 @@ function AdsTab({
                         setBrand(b.id);
                         close();
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary"
+                      className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-secondary"
                     >
                       {b.id !== "all" && (
                         <BrandAvatar
@@ -1053,7 +887,7 @@ function AdsTab({
                 key={f}
                 onClick={() => setFormat(f)}
                 className={cn(
-                  "relative h-8 rounded-full px-3 text-[0.8rem] font-medium transition-colors",
+                  "relative h-9 rounded-lg px-3 text-[13px] font-medium transition-colors",
                   format === f
                     ? "text-foreground"
                     : "text-muted-foreground hover:text-foreground",
@@ -1062,7 +896,7 @@ function AdsTab({
                 {format === f && (
                   <motion.span
                     layoutId="board-format"
-                    className="absolute inset-0 rounded-full bg-card shadow-[var(--shadow-card)]"
+                    className="absolute inset-0 rounded-lg bg-card shadow-[var(--shadow-card)]"
                     transition={{ type: "spring", stiffness: 500, damping: 38 }}
                   />
                 )}
@@ -1079,7 +913,7 @@ function AdsTab({
             trigger={(open, toggle) => (
               <button
                 onClick={toggle}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                data-variant="ghost" className="atria-btn"
               >
                 {SORTS.find((s) => s.id === sort)!.label}{" "}
                 <ChevronDown
@@ -1099,7 +933,7 @@ function AdsTab({
                     setSort(s.id);
                     close();
                   }}
-                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary"
+                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm hover:bg-secondary"
                 >
                   {s.label} {sort === s.id && <Check className="size-4" />}
                 </button>
@@ -1109,7 +943,7 @@ function AdsTab({
           <button
             onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium transition-colors",
+              "inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors",
               selecting
                 ? "border-foreground bg-foreground text-background"
                 : "hover:bg-secondary",
@@ -1150,7 +984,7 @@ function AdsTab({
                   <div key={ad.id} className="flex flex-col gap-2">
                     <div
                       className={cn(
-                        "relative rounded-[18px] transition-[box-shadow,transform]",
+                        "relative rounded-xl transition-[box-shadow,transform]",
                         selecting && "cursor-pointer",
                         on &&
                           "shadow-[0_0_0_3px_var(--background),0_0_0_5px_var(--foreground)]",
@@ -1177,11 +1011,11 @@ function AdsTab({
                           onClick={() => togglePick(ad.id)}
                           aria-label={on ? "Unselect" : "Select"}
                           aria-pressed={on}
-                          className="absolute inset-0 z-10 rounded-[18px] bg-transparent"
+                          className="absolute inset-0 z-10 rounded-xl bg-transparent"
                         >
                           <span
                             className={cn(
-                              "absolute top-3 right-3 grid size-6 place-items-center rounded-full border-2 transition-colors",
+                              "absolute top-3 right-3 grid size-6 place-items-center rounded-md border-2 transition-colors",
                               on
                                 ? "border-foreground bg-foreground text-background"
                                 : "border-white bg-black/30",
@@ -1198,7 +1032,7 @@ function AdsTab({
                       placeholder="Add a note"
                       onSave={(v) => void saveNote(ad.id, v)}
                       className={cn(
-                        "text-[0.84rem] leading-relaxed",
+                        "text-sm leading-relaxed",
                         notes[ad.id]
                           ? "text-foreground/80"
                           : "text-muted-foreground/50",
@@ -1222,7 +1056,7 @@ function AdsTab({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 16 }}
                 transition={{ duration: 0.22, ease: EASE }}
-                className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-full bg-[#111113] p-1.5 pl-5 text-sm text-white shadow-[0_18px_40px_-12px_rgb(0_0_0/0.5)] ring-1 ring-white/10"
+                className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-1 rounded-lg bg-ink p-1.5 pl-5 text-sm text-white shadow-[var(--shadow-pop)] ring-1 ring-white/10"
               >
                 <span className="pr-2 font-medium tabular-nums">
                   {picked.size
@@ -1231,7 +1065,7 @@ function AdsTab({
                 </span>
                 <button
                   onClick={() => setPicked(new Set(shown.map((a) => a.id)))}
-                  className="h-9 rounded-full px-3 text-white/70 hover:bg-white/10 hover:text-white"
+                  className="h-9 rounded-lg px-3 text-white/70 hover:bg-white/10 hover:text-white"
                 >
                   All
                 </button>
@@ -1311,7 +1145,7 @@ function BoardPicker({
           <li key={b.id}>
             <button
               onClick={() => onPick(b)}
-              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm hover:bg-secondary"
+              className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-secondary"
             >
               <span
                 className={cn(
@@ -1327,7 +1161,7 @@ function BoardPicker({
           </li>
         ))}
         {!others.length && (
-          <li className="px-2.5 py-2 text-sm text-muted-foreground">
+          <li className="px-3 py-2 text-sm text-muted-foreground">
             No other boards yet.
           </li>
         )}
@@ -1337,7 +1171,7 @@ function BoardPicker({
           e.preventDefault();
           if (name.trim()) onCreate(name.trim());
         }}
-        className="mt-1 flex items-center gap-2 border-t px-2.5 pt-2"
+        className="mt-1 flex items-center gap-2 border-t px-3 pt-2"
       >
         <Plus className="size-4 text-muted-foreground" />
         <input
@@ -1366,7 +1200,7 @@ function Breakdown({
     <div className="flex flex-col gap-3">
       <span className="text-sm font-semibold">{title}</span>
       {rows.length ? (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-3">
           {rows.map((r, i) => (
             <li
               key={r.label}
@@ -1378,7 +1212,7 @@ function Breakdown({
                   initial={{ width: 0 }}
                   animate={{ width: `${(r.n / max) * 100}%` }}
                   transition={{ duration: 0.6, delay: i * 0.05, ease: EASE }}
-                  className="block h-full rounded-full bg-foreground/70"
+                  className="block h-full rounded-lg bg-foreground/70"
                 />
               </span>
               <span className="text-right tabular-nums text-muted-foreground">
@@ -1437,8 +1271,8 @@ function Insights({ board, ads }: { board: BoardDetail; ads: FeedAd[] }) {
               i >= 2 && "max-sm:border-t",
             )}
           >
-            <dt className="text-[0.8rem] text-muted-foreground">{s.label}</dt>
-            <dd className="text-[1.9rem] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+            <dt className="text-[13px] text-muted-foreground">{s.label}</dt>
+            <dd className="text-[32px] leading-none font-semibold tracking-[-0.02em] tabular-nums">
               {s.value}
             </dd>
           </div>
@@ -1448,7 +1282,7 @@ function Insights({ board, ads }: { board: BoardDetail; ads: FeedAd[] }) {
       <section className="flex flex-col gap-5">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h2 className="flex items-center gap-2 text-[1.05rem] font-semibold tracking-[-0.01em]">
+            <h2 className="flex items-center gap-2 text-base font-medium tracking-[-0.02em]">
               <Sparkles className="size-4 text-pink-ink dark:text-pink" /> AI
               read of this board
             </h2>
@@ -1461,7 +1295,7 @@ function Insights({ board, ads }: { board: BoardDetail; ads: FeedAd[] }) {
           <button
             onClick={() => void run()}
             disabled={busy || ads.length < 2}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-medium text-background transition-opacity disabled:opacity-40"
+            data-variant="primary" className="atria-btn"
             title={ads.length < 2 ? "Save at least 2 ads first" : undefined}
           >
             {busy ? (
@@ -1503,7 +1337,7 @@ function Insights({ board, ads }: { board: BoardDetail; ads: FeedAd[] }) {
       <section className="flex flex-col gap-4 border-t pt-8">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h2 className="text-[1.05rem] font-semibold tracking-[-0.01em]">
+            <h2 className="text-base font-medium tracking-[-0.02em]">
               Hooks on this board
             </h2>
             <p className="text-sm text-muted-foreground">
@@ -1522,7 +1356,7 @@ function Insights({ board, ads }: { board: BoardDetail; ads: FeedAd[] }) {
                 setCopied(true);
                 setTimeout(() => setCopied(false), 1400);
               }}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8rem] text-muted-foreground hover:text-foreground"
+              data-variant="outline" className="atria-btn"
             >
               {copied ? (
                 <Check className="size-3.5 text-ok" />
@@ -1538,7 +1372,7 @@ function Insights({ board, ads }: { board: BoardDetail; ads: FeedAd[] }) {
             {ins.hooks.map((h, i) => (
               <li
                 key={h}
-                className="flex gap-4 border-b py-3 text-[0.98rem] last:border-b-0"
+                className="flex gap-4 border-b py-3 text-base last:border-b-0"
               >
                 <span className="w-6 shrink-0 text-sm text-muted-foreground tabular-nums">
                   {String(i + 1).padStart(2, "0")}

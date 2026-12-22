@@ -1,20 +1,22 @@
 "use client";
 
-import { Menu } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/brand/logo";
-import { GlobalSearch } from "@/components/shell/global-search";
-import { SettingsLink, SidebarNav } from "@/components/shell/sidebar";
-import { ThemeToggle } from "@/components/shell/theme-toggle";
+import { Menu, Search } from "@/components/icons";
+import { useSettingsModal } from "@/components/settings/settings-modal";
+import { openSearch } from "@/components/shell/open-search";
+import { SidebarNav } from "@/components/shell/sidebar";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const GOTO: Record<string, string> = { d: "/discover", b: "/brands", o: "/boards", t: "/tracking", s: "/settings" };
+const GOTO: Record<string, string> = { d: "/discover", b: "/brands", o: "/boards", t: "/tracking", l: "/lab", s: "/settings" };
+const ROUND = "grid size-10 shrink-0 place-items-center rounded-full outline-none transition-colors hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring";
 
-/** Top bar: live search ("/" to focus) + "g then d/b/o/t/s" navigation shortcuts. */
+/** Phones and tablets only: on a desktop the page starts at the very top. Also owns "g" then d, b, t, o, l or s. */
 export function Topbar() {
   const router = useRouter();
+  const { openSettings } = useSettingsModal();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -29,42 +31,39 @@ export function Topbar() {
       const dest = GOTO[e.key];
       if (dest && Date.now() - gAt < 900) {
         gAt = 0;
-        router.push(dest);
+        if (dest === "/settings") openSettings();
+        else router.push(dest);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
+  }, [router, openSettings]);
 
   return (
-    <header className="ui-topbar sticky top-0 z-30 border-b bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70">
-      <div className="flex h-14 items-center gap-3 px-4 sm:px-6">
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetTrigger asChild>
-            <button className="-ml-1 grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden" aria-label="Open navigation">
-              <Menu className="size-5" />
-            </button>
-          </SheetTrigger>
-          <SheetContent side="left" className="flex w-72 flex-col gap-6 bg-surface p-4">
-            <SheetHeader className="p-0">
-              <SheetTitle asChild>
-                <Link href="/discover" onClick={() => setOpen(false)}>
-                  <Logo />
-                </Link>
-              </SheetTitle>
-            </SheetHeader>
-            <SidebarNav idPrefix="mobile" onNavigate={() => setOpen(false)} />
-            <div className="flex items-center justify-between border-t pt-4">
-              <ThemeToggle className="w-[6.5rem]" />
-              <SettingsLink onNavigate={() => setOpen(false)} />
-            </div>
-          </SheetContent>
-        </Sheet>
-        <Link href="/discover" className="shrink-0 lg:hidden">
-          <Logo collapsed />
-        </Link>
-        <GlobalSearch />
-      </div>
+    <header className="ui-topbar sticky top-0 z-30 flex h-(--bar-h) items-center justify-between border-b bg-shell px-2 sm:px-4 lg:hidden">
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetTrigger asChild>
+          <button className={ROUND} aria-label="Open navigation">
+            <Menu className="size-5" />
+          </button>
+        </SheetTrigger>
+        <SheetContent side="left" className="flex w-72 flex-col gap-0 bg-shell p-0">
+          <SheetHeader className="h-20 justify-center px-6 py-0">
+            <SheetTitle asChild>
+              <Link href="/discover" onClick={() => setOpen(false)}>
+                <Logo />
+              </Link>
+            </SheetTitle>
+          </SheetHeader>
+          <SidebarNav idPrefix="mobile" onNavigate={() => setOpen(false)} />
+        </SheetContent>
+      </Sheet>
+      <Link href="/discover" aria-label="Atria">
+        <Logo collapsed />
+      </Link>
+      <button type="button" onClick={openSearch} className={ROUND} aria-label="Search">
+        <Search className="size-5" />
+      </button>
     </header>
   );
 }

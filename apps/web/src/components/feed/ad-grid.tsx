@@ -1,18 +1,18 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronLeft, ChevronRight } from "@/components/icons";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useAdPanel } from "@/components/ad/ad-panel";
-import { AdByBrand, AdCinema, AdLedger } from "@/components/feed/ad-styles";
 import { AdTile } from "@/components/feed/ad-tile";
-import { useUiTheme } from "@/lib/ui-theme";
 import type { FeedAd } from "@/lib/server/ads";
 import { cn } from "@/lib/utils";
+import { uniqueAdRows } from "@/lib/ad-dedupe";
 
-/** Big, clear tiles: at most 4 columns (2 on phones and small tablets, 3 on laptops). */
+/** Full-desktop row density: at least 4 ads per row on all desktop screens (5 on wide desktops), 3 on tablets, 2 on phones. */
 const QUERIES: [string, number][] = [
-  ["(min-width: 1500px)", 4],
-  ["(min-width: 1024px)", 3],
+  ["(min-width: 1560px)", 5],
+  ["(min-width: 1024px)", 4],
+  ["(min-width: 720px)", 3],
 ];
 export function useMasonryColumns(): number {
   return useSyncExternalStore(subscribe, getCols, () => 4);
@@ -31,34 +31,36 @@ function subscribe(cb: () => void) {
  * Masonry ad wall: every tile keeps its creative's real shape (square, 4:5, 9:16, landscape). Ads are dealt
  * left-to-right across columns so reading order matches the feed order, and "Load more" only appends.
  */
-export function AdGrid({ ads, layout = "grid" }: { ads: FeedAd[]; layout?: "grid" | "row" }) {
+export function AdGrid({ ads: incoming, layout = "grid" }: { ads: FeedAd[]; layout?: "grid" | "row" }) {
+  const ads = useMemo(() => uniqueAdRows(incoming), [incoming]);
   const panel = useAdPanel();
-  const cols = useMasonryColumns();
   const open = useCallback((id: string) => panel.open(id, ads.map((a) => ({ id: a.id, thumbnail_url: a.thumbnail_url }))), [panel, ads]);
-  const [ui] = useUiTheme();
-  if (layout === "grid" && ui !== "atria") {
-    const Layout = { cinema: AdCinema, ledger: AdLedger, pop: AdByBrand }[ui];
-    return <Layout ads={ads} onOpen={open} openId={panel.openId} />;
-  }
   if (layout === "row")
     return (
       <AdRow>
         {ads.map((ad, i) => (
-          <div key={ad.id} className="w-[200px] shrink-0 sm:w-[230px]">
+          <div key={ad.id} className="w-[200px] shrink-0 empty:hidden sm:w-[230px]">
             <AdTile ad={ad} index={i} onOpen={open} selected={ad.id === panel.openId} />
           </div>
         ))}
       </AdRow>
     );
-  const columns: { ad: FeedAd; i: number }[][] = Array.from({ length: cols }, () => []);
-  ads.forEach((ad, i) => columns[i % cols]!.push({ ad, i }));
   return (
-    <div className="flex items-start gap-4 sm:gap-5">
+    <MediaMasonry adGrid>
+      {ads.map((ad, i) => <AdTile key={ad.id} ad={ad} index={i} onOpen={open} selected={ad.id === panel.openId} />)}
+    </MediaMasonry>
+  );
+}
+
+export function MediaMasonry({ children, adGrid }: { children: ReactNode[]; adGrid?: boolean }) {
+  const cols = useMasonryColumns();
+  const columns: ReactNode[][] = Array.from({ length: cols }, () => []);
+  children.forEach((child, i) => columns[i % cols]!.push(child));
+  return (
+    <div data-ad-grid={adGrid ? "" : undefined} className="flex items-start gap-4 sm:gap-5">
       {columns.map((col, c) => (
         <div key={c} className="flex min-w-0 flex-1 flex-col gap-5 sm:gap-6">
-          {col.map(({ ad, i }) => (
-            <AdTile key={ad.id} ad={ad} index={i} onOpen={open} selected={ad.id === panel.openId} />
-          ))}
+          {col}
         </div>
       ))}
     </div>

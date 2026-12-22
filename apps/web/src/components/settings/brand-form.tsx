@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "@/components/icons";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { saveBrandSettings, type BrandProfileSettings } from "@/app/studio-actions";
@@ -51,7 +51,7 @@ export function BrandForm({ initial }: { initial: BrandProfileSettings }) {
       <div className="flex items-center gap-3 sm:col-span-2">
         <button
           disabled={!dirty || pending}
-          className="inline-flex h-10 items-center gap-2 rounded-full bg-ink px-5 text-sm font-medium text-ink-foreground transition-[transform,opacity] active:scale-95 disabled:opacity-40"
+          data-variant="primary" className="atria-btn"
         >
           {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />} Save changes
         </button>

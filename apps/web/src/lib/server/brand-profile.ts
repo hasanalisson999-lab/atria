@@ -175,14 +175,20 @@ const OFFER_RULES: { label: string; re: RegExp }[] = [
   { label: "Bundle / set", re: /\b(bundle|2[- ]pack|3[- ]pack|kit)\b/i },
 ];
 
-export function getBrandProfile(brandId: string, brandName: string): Promise<Result<BrandProfile>> {
+export async function getBrandProfile(brandId: string, brandName: string): Promise<Result<BrandProfile>> {
+  "use cache: remote";
+  cacheTag("ad-library", "brand-directory");
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   return query(async (sql) => {
     const rows = await sql<Row[]>`
       select a.id, coalesce(a.creative_group, a.id::text) as grp, a.body_text, a.headline, a.description, a.cta, a.landing_url, a.landing_domain,
-             a.format::text as format, a.platforms, a.countries, a.start_date::text as start_date, a.days_running, a.is_active, a.raw, a.thumbnail_url,
+             a.format::text as format, a.platforms, a.countries, a.start_date::text as start_date, a.days_running, a.is_active,
+             case when a.format in ('carousel', 'dco') then jsonb_build_object('cards',coalesce(a.raw->'snapshot'->'cards',a.raw->'cards')) else '{}'::jsonb end as raw,a.thumbnail_url,
              x.hook_text, x.hook_type, x.angle, x.target_audience, x.format_tags
       from public.ads a left join public.ad_analysis x on x.ad_id = a.id
-      where a.brand_id = ${brandId}`;
+      where a.brand_id = ${brandId}
+      order by a.is_active desc, a.start_date desc nulls last, a.days_running desc nulls last
+      limit 250`;
 
     // One representative per creative for most stats (duplicates would skew counts).
     const byGroup = new Map<string, Row[]>();
@@ -193,11 +199,9 @@ export function getBrandProfile(brandId: string, brandName: string): Promise<Res
     // Hooks: opening line of the copy, merged across all ads that use it.
     const hookMap = new Map<string, Hook>();
     const grpOf = new Map(rows.map((r) => [r.id, r.grp]));
-    for (const r of rows) {
-      const text = r.body_text ? firstLine(r.body_text) : r.headline;
-      if (!text || text.length < 6 || !isGoodHook(text)) continue;
-      const key = text.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
-      const h = hookMap.get(key) ?? { text, ads: 0, maxDays: 0, active: 0, exampleId: r.id, adIds: [] as string[], source: "copy" as const };
+    function recordHook(r: Row, text: string, source: Hook["source"]) {
+      const key = source + ":" + text.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").trim();
+      const h = hookMap.get(key) ?? { text, ads: 0, maxDays: 0, active: 0, exampleId: r.id, adIds: [] as string[], source };
       h.ads++;
       if (h.adIds.length < 24 && !h.adIds.some((id) => grpOf.get(id) === r.grp)) h.adIds.push(r.id);
       if (r.is_active) h.active++;
@@ -207,7 +211,11 @@ export function getBrandProfile(brandId: string, brandName: string): Promise<Res
       }
       hookMap.set(key, h);
     }
-    for (const r of rows) if (r.hook_text) hookMap.set(`ai:${r.hook_text.toLowerCase()}`, { text: r.hook_text, ads: 1, maxDays: r.days_running ?? 0, active: Number(r.is_active), exampleId: r.id, adIds: [r.id], source: "ai" });
+    for (const r of rows) {
+      const line = r.body_text ? firstLine(r.body_text) : r.headline;
+      if (line && line.length >= 6 && isGoodHook(line)) recordHook(r, line, "copy");
+      if (r.hook_text?.trim()) recordHook(r, r.hook_text.trim(), "ai");
+    }
     const hooks = [...hookMap.values()]
       .filter((h) => h.source === "ai" || isGoodHook(h.text))
       .sort((a, b) => Number(isEnglish(b.text)) - Number(isEnglish(a.text)) || Number(b.source === "ai") - Number(a.source === "ai") || b.maxDays - a.maxDays || b.ads - a.ads)
@@ -235,8 +243,7 @@ export function getBrandProfile(brandId: string, brandName: string): Promise<Res
     // Offers, discounts and prices (copy + catalog cards).
     const offers = OFFER_RULES.map((rule) => ({ label: rule.label, n: 0, examples: [] as string[] }));
     const discounts: number[] = [];
-    const prices: number[] = [];
-    let currency = "$";
+    const pricesByCurrency = new Map<string, number[]>();
     const productMap = new Map<string, Product & { groups: Set<string> }>();
     const addProduct = (title: string, r: Row, extra: { price?: string | null; image?: string | null; link?: string | null } = {}) => {
       const clean = title
@@ -294,11 +301,14 @@ export function getBrandProfile(brandId: string, brandName: string): Promise<Res
       for (const m of all.matchAll(/([$£€])\s?(\d{1,4}(?:[.,]\d{2})?)\b/g)) {
         const v = Number(m[2]!.replace(",", "."));
         if (v >= 5 && v <= 2000) {
-          prices.push(v);
-          currency = m[1]!;
+          const symbol = m[1]!;
+          const values = pricesByCurrency.get(symbol) ?? [];
+          values.push(v);
+          pricesByCurrency.set(symbol, values);
         }
       }
     }
+    const [currency, prices] = [...pricesByCurrency].sort(([a, av], [b, bv]) => bv.length - av.length || a.localeCompare(b))[0] ?? ["$", []];
     prices.sort((a, b) => a - b);
 
     // Landing pages (path without tracking params).
@@ -352,7 +362,7 @@ export function getBrandProfile(brandId: string, brandName: string): Promise<Res
       phrases: toCounted(bi, 20),
       offers: offers.filter((o) => o.n > 0).sort((a, b) => b.n - a.n),
       discounts: [...new Set(discounts)].sort((a, b) => a - b),
-      prices: prices.length ? { min: prices[0]!, median: prices[Math.floor(prices.length / 2)]!, max: prices[prices.length - 1]!, currency, count: prices.length } : null,
+      prices: prices.length ? { min: prices[0]!, median: (prices[Math.floor((prices.length - 1) / 2)]! + prices[Math.floor(prices.length / 2)]!) / 2, max: prices[prices.length - 1]!, currency, count: prices.length } : null,
       products: [...productMap.values()]
         .sort((a, b) => b.ads - a.ads || Number(!!b.image) - Number(!!a.image))
         .slice(0, 80)
@@ -389,3 +399,4 @@ function isoWeekStart(d: Date): string {
   const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
   return m.toISOString().slice(0, 10);
 }
+import { cacheLife, cacheTag } from "next/cache";

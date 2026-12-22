@@ -21,7 +21,7 @@ export function AnimatedTabs({ tabs, className }: { tabs: AnimatedTab[]; classNa
     <div className={cn("flex flex-col gap-5", className)}>
       <LayoutGroup id={group}>
         <div role="tablist" className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1">
-          <div className="inline-flex rounded-full border bg-surface p-1">
+          <div className="inline-flex rounded-lg border bg-surface p-1">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -29,15 +29,15 @@ export function AnimatedTabs({ tabs, className }: { tabs: AnimatedTab[]; classNa
                 aria-selected={t.id === active}
                 onClick={() => setActive(t.id)}
                 className={cn(
-                  "relative flex h-8 items-center gap-2 rounded-full px-4 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-200 hover:text-foreground",
+                  "relative flex h-9 items-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap text-muted-foreground transition-colors duration-200 hover:text-foreground",
                   t.id === active && "text-foreground",
                 )}
               >
                 {t.id === active && (
-                  <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-full border bg-card shadow-[var(--shadow-card)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
+                  <motion.span layoutId="tab-pill" className="absolute inset-0 rounded-lg border bg-card shadow-[var(--shadow-card)]" transition={{ type: "spring", stiffness: 500, damping: 38 }} />
                 )}
                 <span className="relative">{t.label}</span>
-                {t.count !== undefined && <span className="relative font-mono text-[0.68rem] text-muted-foreground">{t.count}</span>}
+                {t.count !== undefined && <span className="relative tabular-nums text-[11px] text-muted-foreground">{t.count}</span>}
               </button>
             ))}
           </div>

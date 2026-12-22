@@ -1,5 +1,6 @@
 import { HttpError, fetchJson } from "../retry.ts";
 import type { AdQuery, MetaAdsProvider } from "./providers.ts";
+import { brightDataPage } from "./async-scrapers.ts";
 
 /** One record of Bright Data's "Meta - Ad Library" dataset. */
 export interface BrightDataAd {
@@ -70,12 +71,15 @@ const DATASET = "gd_mtveskb62h7q65ftgz";
  * in the chain. Keyword only: page-id queries throw so the chain moves on. Units = records billed.
  */
 export const brightDataProvider: MetaAdsProvider = {
+  async: true, paginated: true,
   id: "brightdata",
   label: "Bright Data",
   envKey: "BRIGHTDATA_API_TOKEN",
   // 5,000 free credits at $1.50 / 1k records; keep a safety margin.
   free: { units: 3000, period: "lifetime" },
+  requestUnits: q => q.singlePage ? Math.max(30, Math.min(q.limit, 500)) : Math.min(q.limit, 30),
   async fetchAds(token: string, q: AdQuery) {
+    if (q.singlePage) return brightDataPage(token, q);
     if (!q.q) throw new HttpError(400, "brightdata: keyword only");
     const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
     const limit = Math.min(q.limit, 30);

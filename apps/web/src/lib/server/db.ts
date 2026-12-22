@@ -11,11 +11,16 @@ const globalForDb = globalThis as unknown as { __signalSql?: Sql };
 
 export type DbUnavailable = { ok: false; reason: string };
 
+/** Switch Supabase session pooler (:5432, 15-conn limit) to transaction pooler (:6543, 200+ conns) for web requests. */
+function webDatabaseUrl(raw: string): string {
+  return raw.replace(/(pooler\.supabase\.com):5432(\/|$|\?)/i, "$1:6543$2");
+}
+
 export function getSql(): Sql | DbUnavailable {
   const st = envStatus().find((s) => s.key === "DATABASE_URL")!;
   if (st.state === "missing") return { ok: false, reason: "DATABASE_URL is not set in .env" };
   if (st.state === "invalid") return { ok: false, reason: `DATABASE_URL ${st.reason} — add your Supabase database password to .env` };
-  globalForDb.__signalSql ??= createSql(process.env.DATABASE_URL!, { max: 8, appName: "signal-web" });
+  globalForDb.__signalSql ??= createSql(webDatabaseUrl(process.env.DATABASE_URL!), { max: 5, appName: "signal-web", queryTimeoutMs: 15_000 });
   return globalForDb.__signalSql;
 }
 
@@ -31,7 +36,7 @@ const globalForBg = globalThis as unknown as { __signalBgSql?: Sql };
 export function getBackgroundSql(): Sql | DbUnavailable {
   const main = getSql();
   if (isUnavailable(main)) return main;
-  globalForBg.__signalBgSql ??= createSql(process.env.DATABASE_URL!, { max: 3, appName: "signal-web-bg" });
+  globalForBg.__signalBgSql ??= createSql(webDatabaseUrl(process.env.DATABASE_URL!), { max: 2, appName: "signal-web-bg", queryTimeoutMs: 60_000 });
   return globalForBg.__signalBgSql;
 }
 

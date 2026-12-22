@@ -10,7 +10,7 @@ export interface Queryable {
 
 export type Sql = ReturnType<typeof postgres>;
 
-export function createSql(databaseUrl: string, opts: { max?: number; appName?: string } = {}): Sql {
+export function createSql(databaseUrl: string, opts: { max?: number; appName?: string; queryTimeoutMs?: number } = {}): Sql {
   return postgres(databaseUrl, {
     max: opts.max ?? 5,
     // Supabase poolers don't support prepared statements in transaction mode; harmless in session mode.
@@ -18,9 +18,10 @@ export function createSql(databaseUrl: string, opts: { max?: number; appName?: s
     // Never pipeline several queries on one connection: Supabase's transaction pooler (port 6543, used in
     // production) hangs or cancels pipelined queries. Extra queries wait for a free connection instead.
     max_pipeline: 1,
-    idle_timeout: 30,
+    idle_timeout: 8,
+    max_lifetime: 300,
     connect_timeout: 15,
-    connection: { application_name: opts.appName ?? "signal" },
+    connection: { application_name: opts.appName ?? "signal", ...(opts.queryTimeoutMs ? { statement_timeout: opts.queryTimeoutMs } : {}) },
     onnotice: () => {},
   });
 }

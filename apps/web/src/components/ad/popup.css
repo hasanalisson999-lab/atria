@@ -1,0 +1,371 @@
+.atria-ad-popup {
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --ring: var(--foreground);
+  --pink: var(--foreground);
+  --pink-soft: var(--surface);
+  --pink-ink: var(--foreground);
+  --ui-display-stretch: 100%;
+  --ui-display-wdth: 100;
+  color: var(--foreground);
+  color-scheme: light;
+}
+
+.ad-popup-overlay { padding: 56px 24px 0 24px; }
+.ad-popup-backdrop { background: rgb(31 30 28 / .56); }
+.dark .ad-popup-backdrop { background: rgb(0 0 0 / .7); }
+
+.ad-popup-shell {
+  --popup-height: calc(100dvh - 56px);
+  --ad-sidebar-min: 360px;
+  --ad-gap: 0px;
+  width: min(1220px, 100%);
+  height: var(--popup-height);
+  background: var(--card);
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: none;
+}
+
+.atria-ad-popup :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+.atria-ad-popup [hidden] { display: none !important; }
+.atria-ad-popup .ad-workspace { position: relative; height: 100%; background: var(--card); }
+
+.atria-ad-popup .ad-detail-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  align-items: stretch;
+  gap: 0;
+  height: 100%;
+  min-height: 0;
+}
+
+.atria-ad-popup .ad-creative-column {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--background);
+  border: 0;
+  box-shadow: none;
+  padding: 64px 40px 32px;
+}
+
+.atria-ad-popup :is(.ad-detail-sidebar, .ad-popup-error) {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--card);
+}
+
+.atria-ad-popup .ad-detail-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-left: 1px solid var(--border);
+}
+
+/* Header */
+.atria-ad-popup .ad-brand-header {
+  padding: 24px 24px 16px;
+}
+.atria-ad-popup .ad-brand-line { gap: 12px; }
+.atria-ad-popup .ad-brand-avatar { width: 56px; height: 56px; border-radius: 0; }
+.atria-ad-popup .ad-brand-name { font-family: var(--font-display); font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; }
+.atria-ad-popup .ad-brand-meta { gap: 6px; margin-top: 4px; font-size: 13px; line-height: 1.35; }
+.atria-ad-popup .ad-brand-meta > span + span::before { content: "·"; margin-right: 6px; color: var(--muted-foreground); opacity: .7; }
+.atria-ad-popup .ad-status-dot { width: 7px; height: 7px; }
+
+/* Segmented Tabs */
+.atria-ad-popup .ad-tabs-wrap { flex-shrink: 0; padding: 8px 24px 0; }
+.atria-ad-popup .ad-section-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: start;
+  gap: 24px;
+  padding: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+}
+.atria-ad-popup .ad-section-tab {
+  position: relative;
+  display: flex;
+  height: 44px;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  transition: color .16s;
+}
+.atria-ad-popup .ad-section-tab :is(svg,img) { width: 16px; height: 16px; flex-shrink: 0; }
+.atria-ad-popup .ad-section-tab::after {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: transparent;
+  content: "";
+  transition: background-color .16s;
+}
+.atria-ad-popup .ad-section-tab[aria-selected="true"] { color: var(--foreground); }
+.atria-ad-popup .ad-section-tab[aria-selected="true"]::after { background: var(--c-yellow); }
+.atria-ad-popup .ad-section-tab:hover { color: var(--foreground); }
+.atria-ad-popup .ad-section-tab:hover:not([aria-selected="true"])::after { background: var(--border); }
+
+/* Reading panel */
+.atria-ad-popup .ad-reading-panel {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.atria-ad-popup .ad-overview-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 24px;
+}
+
+/* Copy card */
+.atria-ad-popup .ad-copy-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0;
+}
+.atria-ad-popup .ad-copy-label { font-size: 13px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted-foreground); }
+.atria-ad-popup .ad-copy-button {
+  gap: 6px;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  line-height: 1.1;
+  border-color: var(--border);
+  background: var(--background);
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+.atria-ad-popup .ad-copy-button:hover {
+  border-color: var(--foreground);
+  color: var(--foreground);
+}
+.atria-ad-popup .ad-copy-headline {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.atria-ad-popup .ad-copy-body {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--foreground);
+}
+
+/* Telemetry grid */
+.atria-ad-popup .ad-observed-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  flex-shrink: 0;
+  gap: 0;
+  margin-top: auto;
+  border-block: 1px solid var(--border);
+}
+.atria-ad-popup .ad-fact-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 12px 16px 0;
+  background: transparent;
+}
+.atria-ad-popup .ad-fact-tile + .ad-fact-tile { padding-left: 16px; border-left: 1px solid var(--border); }
+.atria-ad-popup .ad-fact-value {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -.03em;
+  color: var(--foreground);
+}
+.atria-ad-popup .ad-fact-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+/* Bottom Action Bar */
+.atria-ad-popup .ad-actions {
+  flex-shrink: 0;
+  padding: 14px 24px 20px;
+  border-top: 1px solid var(--border);
+}
+.atria-ad-popup .ad-action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.atria-ad-popup .ad-action-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+.atria-ad-popup :is(.ad-save-action, .ad-visit-action, .ad-remix-action) {
+  display: inline-flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 999px;
+  padding: 0 12px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  transition: border-color .16s, background-color .16s, filter .16s, transform .14s, box-shadow .16s;
+}
+.atria-ad-popup :is(.ad-save-action, .ad-visit-action, .ad-remix-action) svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+.atria-ad-popup :is(.ad-save-action, .ad-visit-action) { border: 1px solid color-mix(in oklab, var(--foreground) 32%, transparent); background: transparent; color: var(--foreground); }
+.atria-ad-popup :is(.ad-save-action, .ad-visit-action):hover { border-color: transparent; background: var(--ink); color: var(--ink-foreground); }
+.atria-ad-popup .ad-remix-action { border: 1px solid transparent; background: var(--ink); color: var(--ink-foreground); }
+.atria-ad-popup .ad-remix-action:hover { background: color-mix(in oklab, var(--ink) 84%, var(--ink-foreground)); }
+.atria-ad-popup :is(.ad-save-action, .ad-visit-action, .ad-remix-action):active { transform: scale(.98); }
+
+/* Stage & Video Player */
+.atria-ad-popup .ad-stage { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 0; background: transparent; }
+.atria-ad-popup .ad-stage-media { width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; padding: 0; border-radius: 0; }
+.atria-ad-popup .ad-stage:fullscreen { background: #0a0a0d; border-radius: 0; }
+.atria-ad-popup .ad-stage:fullscreen .ad-stage-media { object-fit: contain; border-radius: 0; }
+
+.atria-ad-popup .ad-media-control {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  color: #ffffff;
+  transition: background .18s;
+}
+.atria-ad-popup .ad-media-control:hover { background: rgb(255 255 255 / .15); }
+.atria-ad-popup .ad-media-control svg { width: 17px; height: 17px; }
+
+.atria-ad-popup .ad-video-controls {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 14px 14px;
+  background: linear-gradient(transparent, rgb(6 7 11 / .88));
+  color: #ffffff;
+}
+.atria-ad-popup .ad-video-time { font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; opacity: .88; }
+.atria-ad-popup .ad-video-seek {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 3.5px;
+  flex: 1;
+  border: 0;
+  border-radius: 99px;
+  background: linear-gradient(to right, #ffffff var(--video-progress, 0%), rgb(255 255 255 / .28) var(--video-progress, 0%));
+  cursor: pointer;
+}
+.atria-ad-popup .ad-video-seek::-webkit-slider-thumb { appearance: none; width: 11px; height: 11px; border: 0; border-radius: 50%; background: #ffffff; box-shadow: 0 1px 4px rgb(0 0 0 / .4); }
+.atria-ad-popup .ad-video-seek::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 50%; background: #ffffff; }
+
+.atria-ad-popup .ad-center-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  display: grid;
+  width: 68px;
+  height: 68px;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: #1f1e1c;
+  transition: background .18s, transform .18s;
+}
+.atria-ad-popup .ad-center-play:hover {
+  transform: translate(-50%, -50%) scale(1.06);
+}
+.atria-ad-popup .ad-center-play svg { width: 26px; height: 26px; margin-left: 3px; fill: currentColor; stroke-width: 1; }
+
+.atria-ad-popup .ad-image-fullscreen {
+  position: absolute;
+  right: 13px;
+  bottom: 13px;
+  z-index: 2;
+  background: rgb(12 14 20 / .62);
+  border: 1px solid rgb(255 255 255 / .18);
+  border-radius: 999px;
+  width: 36px;
+  height: 36px;
+  backdrop-filter: blur(8px);
+}
+.atria-ad-popup .ad-mobile-actions { display: none; }
+
+@media (max-width: 1023px) and (min-width: 761px) {
+  .ad-popup-overlay { padding: 48px 20px; }
+  .ad-popup-shell { --ad-gap: 16px; --ad-sidebar-min: 420px; }
+  .atria-ad-popup .ad-brand-header { padding: 18px 20px 14px; }
+  .atria-ad-popup .ad-tabs-wrap { padding: 0 20px; }
+  .atria-ad-popup .ad-reading-panel { padding: 16px 20px 10px; }
+  .atria-ad-popup .ad-actions { padding: 14px 20px 18px; }
+}
+
+@media (max-width: 760px) {
+  .ad-popup-overlay { align-items: stretch; padding: 16px 12px 12px; }
+  .ad-popup-shell { width: 100%; height: 100%; }
+  .atria-ad-popup .ad-workspace { display: flex; flex-direction: column; }
+  .atria-ad-popup .ad-detail-grid { display: flex; flex: 1; flex-direction: column; height: auto; align-items: center; gap: 12px; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; border-radius: 0; }
+  .atria-ad-popup :is(.ad-creative-column, .ad-detail-sidebar) { border-radius: 0; }
+  .atria-ad-popup .ad-creative-column { width: min(100%, calc(min(58dvh, 500px) * var(--creative-ratio, .5625))); height: auto; min-height: 0; flex-shrink: 0; }
+  .atria-ad-popup .ad-detail-sidebar { width: 100%; min-height: 380px; flex-shrink: 0; overflow: visible; }
+  .atria-ad-popup .ad-brand-header { padding: 18px 18px 14px; }
+  .atria-ad-popup .ad-tabs-wrap { padding: 0 18px; }
+  .atria-ad-popup .ad-reading-panel { overflow: visible; padding: 16px 18px; }
+  .atria-ad-popup .ad-overview-content { height: auto; }
+  .atria-ad-popup .ad-desktop-actions { display: none; }
+  .atria-ad-popup .ad-mobile-actions { display: block; padding: 10px 0 max(0px, env(safe-area-inset-bottom)); }
+  .atria-ad-popup :is(.ad-save-action, .ad-visit-action, .ad-remix-action) { height: 44px; border-radius: 999px; font-size: 13px; }
+  .atria-ad-popup .ad-action-grid { gap: 8px; }
+  .atria-ad-popup .ad-loading-grid .ad-detail-sidebar { min-height: 420px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atria-ad-popup :is(button, a) { transition: none; }
+}

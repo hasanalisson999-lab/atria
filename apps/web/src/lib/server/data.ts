@@ -1,4 +1,5 @@
 import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
 import { envStatus, guardrails, type EnvKeyStatus } from "@signal/shared/env";
 import { query, type Result } from "./db";
 
@@ -11,7 +12,10 @@ export interface Overview {
   migrations: string[];
 }
 
-export function getOverview(): Promise<Result<Overview>> {
+export async function getOverview(): Promise<Result<Overview>> {
+  "use cache: remote";
+  cacheTag("ad-library");
+  cacheLife({ stale: 60, revalidate: 120, expire: 600 });
   return query(async (sql) => {
     const [counts] = await sql<{ ads: number; active_ads: number; brands: number; winners: number }[]>`
       select (select count(*)::int from public.ads) as ads,
@@ -60,7 +64,10 @@ export interface SpendRow {
 
 const PROVIDERS = ["apify", "anthropic", "voyage", "elevenlabs", "meta", "openai"];
 
-export function getSpend(): Promise<Result<SpendRow[]>> {
+export async function getSpend(): Promise<Result<SpendRow[]>> {
+  "use cache: remote";
+  cacheTag("ad-library");
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   const fallbackBudget = guardrails().MONTHLY_BUDGET_USD;
   return query(async (sql) => {
     const spent = await sql<{ provider: string; usd: string; calls: number }[]>`
@@ -104,6 +111,11 @@ export function getEnvStatus(): EnvKeyStatus[] {
 
 
 export interface SourceUsage {
+  additional: Record<string, number>;
+  contextMonth: number;
+  contextSecondMonth: number;
+  monidUsd: number;
+  monidCalls: number;
   apifyUsd: number;
   apifyBudget: number;
   serpapiMonth: number;
@@ -116,13 +128,18 @@ export interface SourceUsage {
   brightdataTotal: number;
   parseTotal: number;
   adspoTotal: number;
+  sociavaultTotal: number;
+  scrapebadgerTotal: number;
   geminiToday: number;
   groqToday: number;
   openrouterToday: number;
   voyageTokens: number;
 }
 
-export function getSourceUsage(): Promise<Result<SourceUsage>> {
+export async function getSourceUsage(): Promise<Result<SourceUsage>> {
+  "use cache: remote";
+  cacheTag("ad-library");
+  cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   return query(async (sql) => {
     const month = sql`date_trunc('month', now() at time zone 'UTC') at time zone 'UTC'`;
     const [r] = await sql<Record<string, string | number | null>[]>`
@@ -139,12 +156,28 @@ export function getSourceUsage(): Promise<Result<SourceUsage>> {
         coalesce((select sum(units) from public.cost_ledger where provider = 'brightdata'), 0)::int as bdata,
         coalesce((select sum(units) from public.cost_ledger where provider = 'parsebot'), 0)::int as parse,
         coalesce((select sum(units) from public.cost_ledger where provider = 'adspo'), 0)::int as adspo,
+        coalesce((select sum(units) from public.cost_ledger where provider = 'sociavault'), 0)::int as sociavault,
+        coalesce((select sum(units) from public.cost_ledger where provider = 'scrapebadger'), 0)::int as scrapebadger,
+        coalesce((select sum(units) from public.cost_ledger where provider = 'context' and created_at >= ${month}), 0)::int as context,
+        coalesce((select sum(units) from public.cost_ledger where provider = 'context_2' and created_at >= ${month}), 0)::int as context2,
+        coalesce((select sum(usd) from public.cost_ledger where provider = 'monid'), 0)::text as monid_usd,
+        coalesce((select count(*) from public.cost_ledger where provider = 'monid'), 0)::int as monid_calls,
         coalesce((select count(*) from public.cost_ledger where provider = 'gemini' and created_at > now() - interval '24 hours'), 0)::int as gemini,
         coalesce((select count(*) from public.cost_ledger where provider = 'groq' and created_at > now() - interval '24 hours'), 0)::int as groq,
         coalesce((select count(*) from public.cost_ledger where provider = 'openrouter' and created_at > now() - interval '24 hours'), 0)::int as openrouter,
         coalesce((select sum(units) from public.cost_ledger where provider = 'voyage'), 0)::bigint::text as voyage`;
     const n = (k: string) => Number(r?.[k] ?? 0);
+    const extra = await sql<{ provider: string; credits: number }[]>`
+      select provider,coalesce(sum(units),0)::int as credits from public.cost_ledger
+      where provider in ('socialscrape','tapline','adlib')
+        or (provider in ('scrappa','apish','foreplay') and created_at >= ${month})
+      group by provider`;
     return {
+      additional: Object.fromEntries(extra.map(source => [source.provider, source.credits])),
+      contextMonth: n("context"),
+      contextSecondMonth: n("context2"),
+      monidUsd: n("monid_usd"),
+      monidCalls: n("monid_calls"),
       apifyUsd: n("apify"),
       apifyBudget: n("budget"),
       serpapiMonth: n("serp"),
@@ -157,6 +190,8 @@ export function getSourceUsage(): Promise<Result<SourceUsage>> {
       brightdataTotal: n("bdata"),
       parseTotal: n("parse"),
       adspoTotal: n("adspo"),
+      sociavaultTotal: n("sociavault"),
+      scrapebadgerTotal: n("scrapebadger"),
       geminiToday: n("gemini"),
       groqToday: n("groq"),
       openrouterToday: n("openrouter"),

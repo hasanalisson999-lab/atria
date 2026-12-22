@@ -1,5 +1,5 @@
 import "server-only";
-import { CATEGORIES, type CatalogBrand, categoryById, fetchWithFallback, normName } from "@signal/shared";
+import { CATEGORIES, type CatalogBrand, categoryById, fetchWithFallback, normName, isProductAdvertiser, NON_PRODUCT_PAGE_CATEGORY } from "@signal/shared";
 import { embedMissingAds } from "@signal/shared/ai";
 import { fromPostgresJs, upsertAds, type Sql } from "@signal/shared/db";
 import { dedupeCreatives } from "@signal/shared/media";
@@ -20,7 +20,8 @@ const g = globalThis as unknown as { __atriaSeeds?: Map<string, SeedProgress> };
 export const seedRegistry: Map<string, SeedProgress> = (g.__atriaSeeds ??= new Map());
 
 /** Facebook page categories that are never a product brand (schools, TV, media, artists…). */
-const NOT_A_BRAND = /(education|school|college|university|tv |television|tv show|tv channel|artist|musician|band|media|news|magazine|entertainment|advertising|marketing agency|agency|public figure|politician|government|community|personal blog|video creator|gamer|athlete|church|religious|movie|film)/i;
+const NOT_A_BRAND = NON_PRODUCT_PAGE_CATEGORY;
+export { isProductAdvertiser };
 const FOOD = /(food|beverage|restaurant|brewery|bar|cafe|winery)/i;
 /** Page categories that fit each catalog category (used when ads link to retailers, not the brand's site). */
 const FITS: Record<string, RegExp> = {
@@ -31,6 +32,13 @@ const FITS: Record<string, RegExp> = {
   makeup: /(beauty|cosmetic|makeup|brand|product)/i,
   haircare: /(beauty|hair|cosmetic|brand|product)/i,
   fragrance: /(beauty|fragrance|perfume|cosmetic|brand|product)/i,
+  wellness: /(wellness|health|sleep|relax|brand|product|shopping)/i,
+  fitness: /(fitness|exercise|sport|gym|brand|product|shopping)/i,
+  accessories: /(accessor|jewel|watch|bag|eyewear|fashion|brand|product|shopping)/i,
+  home: /(home|furniture|kitchen|decor|garden|brand|product|shopping)/i,
+  food: /(food|beverage|drink|grocery|brand|product|shopping)/i,
+  pets: /(pet|animal|dog|cat|brand|product|shopping)/i,
+  tech: /(tech|electronic|computer|software|brand|product|shopping)/i,
 };
 
 /** Is this page really the brand? Wrong category kills it; otherwise its ads must link to the brand or the page category must fit. */
@@ -61,7 +69,7 @@ export function rankPages(pages: MetaPage[], name: string): MetaPage[] {
       const nameScore = pn === n ? 3 : pn.startsWith(n) || n.startsWith(pn) ? 2 : pn.includes(n) ? 1 : 0;
       return { p, score: nameScore * 10 + (p.verified ? 5 : 0) + Math.log10(Math.max(1, p.likes ?? 0)) };
     })
-    .filter((x) => x.score >= 10 && (x.p.likes ?? 0) >= 10_000)
+    .filter((x) => x.score >= 10)
     .sort((a, b) => b.score - a.score)
     .map((x) => x.p);
 }
@@ -84,7 +92,7 @@ export function pickOfficialPage(pages: MetaPage[], name: string): MetaPage | nu
 export async function missingBrands(sql: Sql, categoryId: string): Promise<CatalogBrand[]> {
   const cat = categoryById(categoryId);
   if (!cat) return [];
-  const have = await sql<{ n: string }[]>`select lower(name) as n from public.brands
+  const have = await sql<{ n: string }[]>`select lower(name) as n from public.brands where quality = 'brand' and merged_into is null and (category = ${categoryId} or ${categoryId} = any(categories))
     union all select substr(key, 10) from public.search_cache where key like 'seedskip:%' and created_at > now() - interval '30 days'`;
   const set = new Set(have.map((h) => normName(h.n)));
   return cat.brands.filter((b) => !set.has(normName(b.name)));
@@ -125,7 +133,7 @@ export async function seedCategoryBrands(sql: Sql, categoryId: string, max: numb
         // Only a real "wrong page / no ads" answer counts against a brand; running out of free credits doesn't.
         let answered = false;
         for (const cand of rankPages(pages, b.name).filter((c) => !NOT_A_BRAND.test(c.category ?? "")).slice(0, 3)) {
-          const res = await fetchWithFallback(db, { pageId: cand.page_id, limit: 30 }, { jobId: `seed:${categoryId}` });
+          const res = await fetchWithFallback(db, { pageId: cand.page_id, brandName: cand.name, limit: 30 }, { jobId: `seed:${categoryId}` });
           if (res.provider) answered = true;
           const domains = res.ads.map((a) => a.landingDomain).filter((d): d is string => !!d);
           if (res.ads.length && looksLikeBrand(cand, b.name, categoryId, domains)) {

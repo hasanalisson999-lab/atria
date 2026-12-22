@@ -18,7 +18,7 @@ export function ensureAnalysis(adId: string): Promise<Result> {
   const p = fetchAnalysis(adId).then((r) => {
     inflight--;
     if (r.ok) done.add(adId);
-    else pending.delete(adId); // allow a retry after a failure
+    pending.delete(adId); // never memoize an old analysis response across retries
     return r;
   });
   pending.set(adId, p);

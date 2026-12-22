@@ -1,0 +1,17 @@
+# Brand directory and scraper recovery
+
+The 19 November 2026 update completes the interrupted brand directory work. Navigation shares one library snapshot and changes category views in the browser. Search resolves a bare domain, a www hostname or a full website URL to the same brand. Add brand opens an accessible dialog; sorting uses a keyboard-accessible menu. Competitor cards show verified website/product references, ad counts and tracking controls.
+
+Primary brand categories now use shared catalog and alias rules rather than broad advertiser or ad-topic tags. The database audit repaired 14 category/tag records, including Apple, Dyson, Function Health, Ritual and HOKA. Primary category labels are consistent in the directory, counts and brand profiles. Broad product categories can remain where the catalog supports them.
+
+Context.dev uses two separate protected Vercel production secrets, CONTEXT_DEV_API_KEY and CONTEXT_DEV_API_KEY_2. Each account appears separately in Settings under data sources and API key status and has its own monthly usage ledger and daily request allowance. Read website saves official page evidence and records charged credits against the account that supplied the page. When the first account is exhausted, collection uses the second account. Requests are cached for 30 days, limited to 10 website visits per account per day, and constrained to verified official domains. Product images can come from JSON-LD Product, ProductGroup variants, social metadata or selected product-gallery fields. A verified New Balance product image is also saved locally to cover expiring provider thumbnails.
+
+Foreplay authentication passed through its credit-free usage endpoint. A live Oatly collection returned 10 ads and inserted 7 new ads. The adapter preserves advertiser identity, pagination and billed credits; concurrent collection requests share a claim and completed requests are cached for six hours.
+
+Seven exhausted integrations were removed from local and production key configuration: SerpApi, SearchAPI.io, Social Fetch, SociaVault, Parse, Bright Data and AdLib. REMOVED_SCRAPER_KEYS also excludes them from runtime collection and Settings even if an older process still has their keys. The removal is explicit and persists across monthly resets. Providers with remaining credits remain available. ScrapeBadger's live account reported 360 credits.
+
+Each Context.dev account's configured allowance is approximately 11,000 credits, as supplied by the user. The two limits can be adjusted independently with CONTEXT_DEV_CREDIT_LIMIT and CONTEXT_DEV_CREDIT_LIMIT_2; the provider enforces its real account balance. The app's meters display recorded usage rather than querying an exact live balance.
+
+Verification: web/shared TypeScript, web lint, 272 offline tests, and desktop/mobile browser checks passed. The separate allowance regression also passed. Production category switching measured 75–123 ms in the final browser run; the initial production load measured 7.5 seconds. Context.dev account 1 returned usable official data for New Balance, Nike, On and Oatly. Account 2 returned a verified Reebok product and recorded its usage separately. HOKA's selected product page was blocked; its saved official product reference remains available as a fallback.
+
+Evidence: reports/brands-finished-check.json, reports/brand-scrapers-live.json and reports/provider-allowance-audit.json. API keys and account details are excluded from these reports.

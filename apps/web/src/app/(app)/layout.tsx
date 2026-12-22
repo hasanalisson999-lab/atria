@@ -1,42 +1,33 @@
 import { Suspense } from "react";
 import { AdPanelProvider } from "@/components/ad/ad-panel";
-import { CinemaBar, PopNav, Rail } from "@/components/shell/alt-nav";
+import { SettingsModalProvider } from "@/components/settings/settings-modal";
+import { GlobalSearch } from "@/components/shell/global-search";
+import { NavigationProgress } from "@/components/shell/navigation-progress";
 import { Sidebar } from "@/components/shell/sidebar";
 import { Topbar } from "@/components/shell/topbar";
-import { WheelScroll } from "@/components/shell/wheel-scroll";
-
-function TopbarFallback() {
-  return (
-    <header className="sticky top-0 z-30 h-14 border-b bg-background/80 backdrop-blur-xl">
-      <div className="flex h-full items-center gap-3 px-4 sm:px-6">
-        <div className="skeleton-shimmer h-9 w-full max-w-xl rounded-full" />
-      </div>
-    </header>
-  );
-}
+import { WorkspaceProvider } from "@/components/shell/workspace";
+import { getWorkspace } from "@/lib/server/workspace";
 
 export default function AppLayout({ children }: LayoutProps<"/">) {
   return (
-    <AdPanelProvider>
-      <WheelScroll />
-      <div className="flex min-h-dvh">
-        <Sidebar />
-        {/* The other styles' navigation; CSS shows only the one in use (see ui-themes.css). */}
+    <SettingsModalProvider>
+      <WorkspaceProvider workspace={getWorkspace()}>
+      <AdPanelProvider>
         <Suspense fallback={null}>
-          <Rail />
+          <NavigationProgress />
         </Suspense>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Suspense fallback={null}>
-            <CinemaBar />
-
-            <PopNav />
-          </Suspense>
-          <Suspense fallback={<TopbarFallback />}>
+        <Suspense fallback={null}>
+          <GlobalSearch />
+        </Suspense>
+        <div className="ui-app-shell flex min-h-dvh w-full overflow-x-clip">
+          <Sidebar />
+          <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
             <Topbar />
-          </Suspense>
-          <main className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">{children}</main>
+            <main className="ui-main flex w-full flex-1 flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
+          </div>
         </div>
-      </div>
-    </AdPanelProvider>
+      </AdPanelProvider>
+      </WorkspaceProvider>
+    </SettingsModalProvider>
   );
 }

@@ -1,6 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { knownBrandCategory } from "@signal/shared";
+import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
+import { officialDomain } from "@/lib/official-brand-domain";
+import { refreshBrandMetrics } from "@/lib/server/brand-metrics";
 import { getSql, isUnavailable } from "@/lib/server/db";
 
 type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
@@ -17,15 +21,59 @@ export async function setBrandStatus(brandId: string, status: "tracked" | "ignor
   try {
     if (!UUID.test(brandId) || !["tracked", "ignored", "discovered"].includes(status)) return { ok: false, error: "Invalid request" };
     const sql = sqlOrError();
-    await sql`
-      update public.brands set status = ${status}::brand_status,
-        tracked_at = case when ${status} = 'tracked' then coalesce(tracked_at, now()) else null end,
-        -- Tracking a brand vouches for it as a real brand; curated brands stay real brands.
-        quality = case when ${status} = 'tracked' or is_curated then 'brand' else quality end
-      where id = ${brandId}`;
+    if (status === "tracked") {
+      const [brand] = await sql<{ name: string; category: string | null; website_domain: string | null; ads_synced_at: string | null; live_ads: number }[]>`
+        select b.name, b.category, b.website_domain, b.ads_synced_at::text,
+               (select count(*)::int from public.ads a where a.brand_id = b.id
+                  and (nullif(a.thumbnail_url, '') is not null and coalesce(lower(substring(a.thumbnail_url from '(?i)[?&]oe=([0-9a-f]{8})(?:&|$)')), 'ffffffff') > to_hex(extract(epoch from now())::bigint)
+                       or nullif(a.video_url, '') is not null and coalesce(lower(substring(a.video_url from '(?i)[?&]oe=([0-9a-f]{8})(?:&|$)')), 'ffffffff') > to_hex(extract(epoch from now())::bigint))) as live_ads
+        from public.brands b where b.id = ${brandId}`;
+      const inferredCategory = brand && !brand.category ? knownBrandCategory(brand.name) : null;
+      const inferredDomain = brand && !brand.website_domain ? officialDomain(brand.name) : null;
+      await sql`
+        update public.brands set
+          status = 'tracked'::brand_status,
+          tracked_at = coalesce(tracked_at, now()),
+          -- Tracking a brand vouches for it as a real brand and backfills known metadata.
+          quality = 'brand',
+          is_curated = true,
+          category = coalesce(category, ${inferredCategory}),
+          categories = case when ${inferredCategory}::text is null then categories else array(select distinct unnest(coalesce(categories, '{}') || array[${inferredCategory}::text])) end,
+          website_domain = coalesce(website_domain, ${inferredDomain})
+        where id = ${brandId}`;
+      try {
+        await refreshBrandMetrics(true);
+      } catch {
+        // Metrics refresh failure must never block tracking a brand.
+      }
+      // Always pull all live Facebook ads automatically whenever a brand is tracked (skip only if freshly synced <2h with >=30 live ads).
+      const syncedMs = brand?.ads_synced_at ? Date.parse(brand.ads_synced_at) : 0;
+      const freshlySynced = syncedMs > 0 && Date.now() - syncedMs < 2 * 60 * 60_000 && (brand?.live_ads ?? 0) >= 30;
+      if (brand && !freshlySynced) {
+        after(async () => {
+          try {
+            const { syncBrand } = await import("@/app/search-actions");
+            await syncBrand(brandId);
+          } catch {
+            // Background collection failure must never block tracking a brand.
+          }
+        });
+      }
+    } else {
+      await sql`
+        update public.brands set status = ${status}::brand_status,
+          tracked_at = null,
+          -- Curated brands stay real brands.
+          quality = case when is_curated then 'brand' else quality end
+        where id = ${brandId}`;
+    }
+    updateTag("brand-directory");
+    updateTag("ad-library");
+    updateTag("boards");
     revalidatePath("/brands", "layout");
     revalidatePath("/tracking");
     revalidatePath("/discover");
+    revalidatePath("/boards");
     return { ok: true, message: status === "tracked" ? "Tracking brand" : status === "ignored" ? "Brand hidden" : "Brand restored" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -133,6 +181,7 @@ export async function createBoard(name: string, adId?: string): Promise<{ ok: tr
       returning id`;
     if (adId && UUID.test(adId)) await sql`insert into public.board_items (board_id, ad_id) values (${row!.id}, ${adId}) on conflict do nothing`;
     revalidatePath("/boards", "layout");
+    updateTag("boards");
     return { ok: true, id: row!.id };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -147,6 +196,7 @@ export async function toggleSaved(boardId: string, adId: string, save: boolean):
     else await sql`delete from public.board_items where board_id = ${boardId} and ad_id = ${adId}`;
     await sql`update public.boards set updated_at = now() where id = ${boardId}`;
     revalidatePath("/boards", "layout");
+    updateTag("boards");
     return { ok: true, message: save ? "Saved to board" : "Removed from board" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -161,6 +211,7 @@ export async function renameBoard(boardId: string, name: string, description?: s
     const sql = sqlOrError();
     await sql`update public.boards set name = ${clean}, description = ${description?.trim().slice(0, 280) || null}, updated_at = now() where id = ${boardId}`;
     revalidatePath("/boards", "layout");
+    updateTag("boards");
     return { ok: true, message: "Board updated" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -173,6 +224,7 @@ export async function deleteBoard(boardId: string): Promise<ActionResult> {
     const sql = sqlOrError();
     await sql`delete from public.boards where id = ${boardId}`;
     revalidatePath("/boards", "layout");
+    updateTag("boards");
     return { ok: true, message: "Board deleted" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -185,6 +237,7 @@ export async function setBoardNote(boardId: string, adId: string, note: string):
     const sql = sqlOrError();
     await sql`update public.board_items set note = ${note.trim().slice(0, 1000) || null} where board_id = ${boardId} and ad_id = ${adId}`;
     revalidatePath(`/boards/${boardId}`);
+    updateTag("boards");
     return { ok: true, message: "Note saved" };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };

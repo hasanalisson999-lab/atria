@@ -1,5 +1,6 @@
 import "server-only";
-import { extractJson, generate, keysFromEnv, type LlmKeys } from "@signal/shared/ai";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
+import { extractJson, generate, keysFromEnv, type LlmKeys, type Provider, type ThinkingEffort } from "@signal/shared/ai";
 import { fromPostgresJs } from "@signal/shared/db";
 import { cleanAll, cleanText, detectFields, detectSlop, scanOne, setPath, textFields, VOICE_GUIDE, WRITING_GUIDE, type FieldHit } from "@/lib/slop";
 import { getSql, isUnavailable } from "./db";
@@ -200,6 +201,9 @@ function normalize(section: LabSection, entry: LabEntry | null): LabEntry | null
 
 /** Cached section for the active brand (null when it hasn't been generated yet). */
 export async function readLab(section: LabSection, adId?: string | null): Promise<LabEntry | null> {
+  "use cache: remote";
+  cacheTag("lab", "brand-profile");
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const sql = getSql();
   if (isUnavailable(sql)) return null;
   const [row] = await sql<{ value: LabEntry }[]>`select value from public.app_settings where key = ${keyFor(section, adId)}`;
@@ -207,6 +211,9 @@ export async function readLab(section: LabSection, adId?: string | null): Promis
 }
 
 export async function readAllLab(): Promise<{ entries: Partial<Record<LabSection, LabEntry>>; profile: string }> {
+  "use cache: remote";
+  cacheTag("lab", "brand-profile");
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   const sql = getSql();
   const me = await getMyBrand();
   const profile = me ? fingerprint(brandBrief(me)) : "";
@@ -220,6 +227,7 @@ async function save(section: LabSection, entry: LabEntry, adId?: string | null) 
   if (isUnavailable(sql)) throw new Error(sql.reason);
   await sql`insert into public.app_settings (key, value) values (${keyFor(section, adId)}, ${JSON.stringify(entry)}::text::jsonb)
             on conflict (key) do update set value = excluded.value, updated_at = now()`;
+  revalidateTag("lab", { expire: 0 });
 }
 
 // ------------------------------------------------------------------ human check (no-ai-slop edit pass)
@@ -319,7 +327,19 @@ async function context() {
   return { sql, me, keys, brief: brandBrief(me), db: fromPostgresJs(sql) };
 }
 
-async function ask(ctx: Awaited<ReturnType<typeof context>>, req: { system: string; prompt: string; temperature: number; maxTokens: number; operation: string; premium?: boolean }) {
+async function ask(
+  ctx: Awaited<ReturnType<typeof context>>,
+  req: {
+    system: string;
+    prompt: string;
+    temperature: number;
+    maxTokens: number;
+    operation: string;
+    premium?: boolean;
+    preferredModel?: { provider: Provider; id: string };
+    effort?: ThinkingEffort;
+  },
+) {
   let lastErr: unknown = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -340,7 +360,15 @@ function freshScripts(raw: unknown, topic: string | null): Script[] {
 /** Generates (or regenerates) one section with the free LLM router, grounded in competitors' real ads. */
 export async function generateLab(
   section: LabSection,
-  opts: { adId?: string | null; topic?: string | null; platform?: string | null; length?: string | null; format?: string | null } = {},
+  opts: {
+    adId?: string | null;
+    topic?: string | null;
+    platform?: string | null;
+    length?: string | null;
+    format?: string | null;
+    model?: { provider: Provider; id: string } | null;
+    effort?: ThinkingEffort | null;
+  } = {},
 ): Promise<LabEntry> {
   const ctx = await context();
   const { sql, me, brief } = ctx;
@@ -382,13 +410,21 @@ Return this JSON shape:
 ${shape(section)}`;
   }
 
+  const effortHint =
+    opts.effort === "high"
+      ? "\nDEPTH: Think carefully before writing — sharpen every hook, beat, and visual cue to agency-grade quality."
+      : opts.effort === "low"
+        ? "\nDEPTH: Keep it crisp, tight, and direct."
+        : "";
   const { data, model } = await ask(ctx, {
     system: systemFor(section),
-    prompt,
-    temperature: section === "branding" || section === "ideas" ? 0.85 : 0.75,
+    prompt: `${prompt}${effortHint}`,
+    temperature: section === "branding" || section === "ideas" ? 0.85 : opts.effort === "high" ? 0.8 : 0.72,
     maxTokens: section === "ideas" || section === "scripts" ? 8000 : 4000,
     operation: `lab-${section}`,
     premium: section === "scripts",
+    preferredModel: opts.model ?? undefined,
+    effort: opts.effort ?? undefined,
   });
   if (section === "scripts") data.scripts = freshScripts(data.scripts, custom);
   if (section === "scripts" && !(data.scripts as Script[]).length) throw new Error("The model didn't return a script. Try again.");

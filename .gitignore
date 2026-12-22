@@ -19,3 +19,4 @@ reports/benchmark-raw/
 # vercel
 .vercel
 .env*.local
+.env*

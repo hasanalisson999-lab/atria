@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, X } from "lucide-react";
+import { Check, X } from "@/components/icons";
 import type { ReactNode } from "react";
 import { useAdPanel } from "@/components/ad/ad-panel";
 import type { Branding, Ideas, Positioning, Remix } from "@/lib/server/lab";
@@ -23,16 +23,16 @@ interface ViewProps<T> {
 type Chapter = DocChapter & { render: () => ReactNode };
 
 const wordCount = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
-const lead = "text-[1.1rem] leading-relaxed text-foreground/90";
-const label = "text-[0.72rem] font-medium tracking-wide text-muted-foreground uppercase";
-const big = "text-[1.3rem] leading-snug font-semibold tracking-[-0.015em]";
+const lead = "text-xl leading-relaxed text-foreground/90";
+const label = "text-xs font-medium tracking-wide text-muted-foreground uppercase";
+const big = "text-xl leading-snug font-semibold tracking-[-0.015em]";
 
 /** Shows the chapter in the URL (or the first one) inside the document shell. */
 function Chapters({ base, chapters, chapter, onChapter }: { base: string; chapters: Chapter[]; chapter: string | null; onChapter: (id: string) => void }) {
   const i = Math.max(0, chapters.findIndex((c) => c.id === chapter));
   const cur = chapters[i];
   return (
-    <div className="max-w-[820px]">
+    <div>
       <DocShell chapters={chapters} active={cur?.id ?? null} onSelect={onChapter}>
         {cur && (
           <article className="flex flex-col gap-8">
@@ -47,7 +47,7 @@ function Chapters({ base, chapters, chapter, onChapter }: { base: string; chapte
   );
 }
 
-const Hint = ({ children }: { children: ReactNode }) => <p className={cn("-mt-3 text-[0.95rem] text-muted-foreground", gutter)}>{children}</p>;
+const Hint = ({ children }: { children: ReactNode }) => <p className={cn("-mt-3 text-base text-muted-foreground", gutter)}>{children}</p>;
 
 // ------------------------------------------------------------------ positioning
 
@@ -58,8 +58,8 @@ export function PositioningView({ d, chapter, onChapter, onEdit }: ViewProps<Pos
       title: "Positioning statement",
       render: () => (
         <div className={cn("flex flex-col gap-8", gutter)}>
-          <div className="relative rounded-3xl bg-ink p-7 pr-14 text-ink-foreground sm:p-9 sm:pr-16">
-            <EditableText label="one-liner" value={d.oneLiner ?? ""} onSave={(v) => v && onEdit("oneLiner", v)} className="text-[1.65rem] leading-[1.2] font-semibold tracking-[-0.02em] text-balance hover:bg-white/10 sm:text-[2rem]" />
+          <div className="tone-fill relative p-6 pr-14 sm:p-8 sm:pr-16" data-tone="green">
+            <EditableText label="one-liner" value={d.oneLiner ?? ""} onSave={(v) => v && onEdit("oneLiner", v)} className="text-[28px] leading-[1.2] font-semibold tracking-[-0.02em] text-balance hover:bg-white/10 sm:text-[32px]" />
             <CopyBtn text={`${d.oneLiner}\n\n${d.pitch}`} className="absolute top-4 right-4 text-ink-foreground/60 hover:bg-white/10 hover:text-ink-foreground" />
           </div>
           <div className="flex flex-col gap-2">
@@ -128,9 +128,9 @@ export function PositioningView({ d, chapter, onChapter, onEdit }: ViewProps<Pos
                 <span className={cn(label, "mt-2")}>Show it by</span>
                 <ul className="flex flex-col gap-1.5">
                   {arr(p.proof).map((x, k) => (
-                    <li key={k} className="flex gap-2.5">
+                    <li key={k} className="flex gap-3">
                       <span className="mt-[0.7rem] size-1 shrink-0 rounded-full bg-foreground/40" />
-                      <EditableText label="proof" value={x} onSave={(v) => onEdit(`pillars.${i}.proof.${k}`, v)} className="min-w-0 flex-1 text-[1rem] text-muted-foreground" />
+                      <EditableText label="proof" value={x} onSave={(v) => onEdit(`pillars.${i}.proof.${k}`, v)} className="min-w-0 flex-1 text-base text-muted-foreground" />
                     </li>
                   ))}
                 </ul>
@@ -163,8 +163,8 @@ export function PositioningView({ d, chapter, onChapter, onEdit }: ViewProps<Pos
                     <EditableText label="promise" value={p.promise} onSave={(v) => onEdit(`personas.${i}.promise`, v)} />
                   </div>
                 </div>
-                <div className="flex items-start gap-2 rounded-2xl bg-secondary/60 p-4">
-                  <EditableText label="ad line" value={p.line} onSave={(v) => onEdit(`personas.${i}.line`, v)} className="min-w-0 flex-1 text-[1.05rem] font-medium" />
+                <div className="flex items-start gap-2 border bg-card p-4">
+                  <EditableText label="ad line" value={p.line} onSave={(v) => onEdit(`personas.${i}.line`, v)} className="min-w-0 flex-1 text-base font-medium" />
                   <CopyBtn text={p.line} />
                 </div>
               </div>
@@ -182,7 +182,7 @@ export function PositioningView({ d, chapter, onChapter, onEdit }: ViewProps<Pos
           {arr(d.objections).map((o, i) => (
             <DocBlock key={i} label={`Q${i + 1}`}>
               <div className="flex flex-col gap-1.5">
-                <EditableText label="question" value={o.q} onSave={(v) => v && onEdit(`objections.${i}.q`, v)} className="text-[1.12rem] font-semibold" />
+                <EditableText label="question" value={o.q} onSave={(v) => v && onEdit(`objections.${i}.q`, v)} className="text-xl font-semibold" />
                 <EditableText label="answer" value={o.a} onSave={(v) => onEdit(`objections.${i}.a`, v)} className={lead} />
               </div>
             </DocBlock>
@@ -223,7 +223,7 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
           {arr(d.personality).map((p, i) => (
             <DocBlock key={i} label={`0${i + 1}`}>
               <div className="flex flex-col gap-1">
-                <span className="text-[1.5rem] font-semibold tracking-[-0.02em]">{p.trait}</span>
+                <span className="text-[28px] font-semibold tracking-[-0.02em]">{p.trait}</span>
                 <EditableText label="what it means" value={p.means} onSave={(v) => onEdit(`personality.${i}.means`, v)} className={lead} />
               </div>
             </DocBlock>
@@ -248,7 +248,7 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
                 {palette.map((c, i) => (
                   <div key={i} className="flex flex-col gap-0.5 p-4">
                     <span className="text-sm font-semibold">{c.name}</span>
-                    <span className="font-mono text-[0.7rem] text-muted-foreground">{c.hex.toUpperCase()}</span>
+                    <span className="tabular-nums text-xs text-muted-foreground">{c.hex.toUpperCase()}</span>
                     <EditableText label="colour use" value={c.use} onSave={(v) => onEdit(`palette.${i}.use`, v)} className="mt-1 text-xs leading-snug text-muted-foreground" />
                   </div>
                 ))}
@@ -266,10 +266,10 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
           {/* Load the suggested Google Fonts so the specimen shows them for real. */}
           {fonts.length > 0 && <link rel="stylesheet" href={`https://fonts.googleapis.com/css2?${fonts.join("&")}&display=swap`} />}
           <div className="flex flex-col gap-3 rounded-2xl border bg-card p-6 sm:p-8">
-            <p className="text-[2.8rem] leading-[0.95] font-bold tracking-[-0.02em] sm:text-[3.4rem]" style={{ fontFamily: heading ? `'${heading}', sans-serif` : undefined }}>
+            <p className="text-[2.8rem] leading-[0.95] font-semibold tracking-[-0.02em] sm:text-[3.4rem]" style={{ fontFamily: heading ? `'${heading}', sans-serif` : undefined }}>
               {brand}
             </p>
-            <p className="max-w-lg text-[1.05rem] leading-relaxed" style={{ fontFamily: body ? `'${body}', sans-serif` : undefined }}>
+            <p className="max-w-lg text-base leading-relaxed" style={{ fontFamily: body ? `'${body}', sans-serif` : undefined }}>
               One shoe for the walk to class, the gym after, and the long way home.
             </p>
           </div>
@@ -295,7 +295,7 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
           <DocBlock label="Use">
             <div className="flex flex-wrap gap-1.5">
               {arr(d.wordsUse).map((w) => (
-                <Chip key={w} tone="ok" className="h-8 px-3.5 text-[0.88rem]">
+                <Chip key={w} tone="ok" className="h-9 px-3 text-sm">
                   {w}
                 </Chip>
               ))}
@@ -304,7 +304,7 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
           <DocBlock label="Avoid">
             <div className="flex flex-wrap gap-1.5">
               {arr(d.wordsAvoid).map((w) => (
-                <Chip key={w} className="h-8 px-3.5 text-[0.88rem] text-muted-foreground line-through">
+                <Chip key={w} className="h-9 px-3 text-sm text-muted-foreground line-through">
                   {w}
                 </Chip>
               ))}
@@ -326,10 +326,10 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
               <ul className="flex flex-col gap-3">
                 {x.v.map((r, i) => (
                   <li key={i} className="flex gap-3">
-                    <span className={cn("mt-1 grid size-5 shrink-0 place-items-center rounded-full", x.ok ? "bg-ok-soft text-ok" : "bg-secondary text-muted-foreground")}>
+                    <span className={cn("mt-1 grid size-5 shrink-0 place-items-center rounded-md", x.ok ? "bg-ok-soft text-ok" : "bg-secondary text-muted-foreground")}>
                       {x.ok ? <Check className="size-3" /> : <X className="size-3" />}
                     </span>
-                    <EditableText label="voice rule" value={r} onSave={(v) => onEdit(`${x.key}.${i}`, v)} className="min-w-0 flex-1 text-[1.02rem]" />
+                    <EditableText label="voice rule" value={r} onSave={(v) => onEdit(`${x.key}.${i}`, v)} className="min-w-0 flex-1 text-base" />
                   </li>
                 ))}
               </ul>
@@ -367,7 +367,7 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
           {arr(d.logoIdeas).map((l, i) => (
             <DocBlock key={i} label={String.fromCharCode(65 + i)}>
               <div className="flex flex-col gap-1">
-                <span className="text-[1.2rem] font-semibold">{l.name}</span>
+                <span className="text-xl font-semibold">{l.name}</span>
                 <EditableText label="logo concept" value={l.concept} onSave={(v) => onEdit(`logoIdeas.${i}.concept`, v)} className={lead} />
               </div>
             </DocBlock>
@@ -382,7 +382,7 @@ export function BrandingView({ d, brand, chapter, onChapter, onEdit }: ViewProps
         <>
           {arr(d.photography).map((r, i) => (
             <DocBlock key={i} label={`0${i + 1}`}>
-              <EditableText label="direction" value={r} onSave={(v) => onEdit(`photography.${i}`, v)} className="text-[1.05rem] leading-relaxed" />
+              <EditableText label="direction" value={r} onSave={(v) => onEdit(`photography.${i}`, v)} className="text-base leading-relaxed" />
             </DocBlock>
           ))}
         </>
@@ -400,7 +400,7 @@ function Swatch({ c }: { c: { name: string; hex: string } }) {
     <button
       onClick={() => copy(c.hex)}
       style={{ background: c.hex }}
-      className={cn("group/sw flex items-end p-3 text-left font-mono text-[0.7rem]", light ? "text-black/70 shadow-[inset_0_0_0_1px_rgb(0_0_0/0.06)]" : "text-white/85")}
+      className={cn("group/sw flex items-end p-3 text-left tabular-nums text-xs", light ? "text-black/70 ring-1 ring-border" : "text-white/85")}
       title={`Copy ${c.hex}`}
     >
       <span className={cn("transition-opacity", done ? "opacity-100" : "opacity-0 group-hover/sw:opacity-100")}>{done ? "Copied" : c.hex.toUpperCase()}</span>
@@ -421,7 +421,7 @@ function Refs({ refs, sources }: { refs: string[]; sources: StudioSource[] }) {
           key={s.ref}
           onClick={() => panel.open(s.id, list.map((x) => ({ id: x.id, thumbnail_url: x.thumbnail_url })))}
           title={`${s.brand} · running ${s.days ?? "?"} days`}
-          className="flex items-center gap-2 rounded-full bg-secondary py-1 pr-3 pl-1 text-sm transition-colors hover:bg-secondary/70"
+          className="flex items-center gap-2 rounded-lg bg-secondary py-1 pr-3 pl-1 text-sm transition-colors hover:bg-secondary/70"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={s.thumbnail_url!} alt="" referrerPolicy="no-referrer" className="size-7 rounded-full object-cover" />
@@ -459,7 +459,7 @@ export function IdeasView({ d, sources, chapter, onChapter, onEdit }: ViewProps<
         </DocBlock>
         {arr(c.beats).map((b, k) => (
           <DocBlock key={k} label={`Beat ${k + 1}`}>
-            <EditableText label="beat" value={beat(b)} onSave={(v) => onEdit(`concepts.${i}.beats.${k}`, v)} className="text-[1.05rem] leading-relaxed" />
+            <EditableText label="beat" value={beat(b)} onSave={(v) => onEdit(`concepts.${i}.beats.${k}`, v)} className="text-base leading-relaxed" />
           </DocBlock>
         ))}
         <DocBlock label="Why">
@@ -512,12 +512,12 @@ export function RemixView({ d, sources, adId, chapter, onChapter, onEdit }: View
           </DocBlock>
           {arr(v.beats).map((b, k) => (
             <DocBlock key={k} label={`Beat ${k + 1}`}>
-              <EditableText label="beat" value={beat(b)} onSave={(x) => onEdit(`versions.${i}.beats.${k}`, x)} className="text-[1.05rem] leading-relaxed" />
+              <EditableText label="beat" value={beat(b)} onSave={(x) => onEdit(`versions.${i}.beats.${k}`, x)} className="text-base leading-relaxed" />
             </DocBlock>
           ))}
           <DocBlock label="Copy">
-            <div className="rounded-2xl bg-secondary/60 p-4">
-              <EditableText label="ad copy" value={v.copy} onSave={(x) => onEdit(`versions.${i}.copy`, x)} className="text-[1.02rem] leading-relaxed" />
+            <div className="border bg-card p-4">
+              <EditableText label="ad copy" value={v.copy} onSave={(x) => onEdit(`versions.${i}.copy`, x)} className="text-base leading-relaxed" />
             </div>
           </DocBlock>
         </>

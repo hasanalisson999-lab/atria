@@ -1,115 +1,120 @@
-"use client";
+﻿"use client";
 
-import { Loader2, Plus, Sparkles } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { ArrowUpRight, Images, Loader2, Search } from "@/components/icons";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { categoryStatus, seedCategory } from "@/app/category-actions";
+import { fetchCategoryStatus } from "@/lib/api-client";
 
-type Status = Awaited<ReturnType<typeof categoryStatus>>;
+type Status = Awaited<ReturnType<typeof fetchCategoryStatus>>;
 
-/**
- * Brings a category's brands into the library on demand. Opens automatically the first time a
- * near-empty category is viewed; otherwise offers "Add more brands". Shows brands as they arrive.
- */
-export function CategorySeeder({ categoryId, label, count, remaining }: { categoryId: string; label: string; count: number; remaining: number }) {
+export function CategorySeeder({ categoryId, mode = "brands", country = "ALL", brandId }: { categoryId: string; mode?: "brands" | "creatives"; country?: string; brandId?: string }) {
   const router = useRouter();
   const [st, setSt] = useState<Status>(null);
+  const target = mode === "brands" ? 1 : 10;
+  const [starting, setStarting] = useState(false);
   const [tick, setTick] = useState(0);
-  const lastDone = useRef(0);
-  const autoKey = `atria.seeded.${categoryId}`;
+  const [windowEnded, setWindowEnded] = useState(false);
+  const lastAdded = useRef(0);
+  const collecting = useRef(false);
+  const notified = useRef<string | null>(null);
+  const requestActive = useRef(false);
+  const statusEpoch = useRef(0);
 
-  const start = async () => {
-    const r = await seedCategory(categoryId, 8);
-    if (!r.ok) return toast.error(r.error);
-    lastDone.current = 0;
-    setTick((t) => t + 1);
-  };
-
-  // First visit to a (nearly) empty category: start pulling its brands right away.
-  useEffect(() => {
-    let auto = false;
+  async function start(amount = target) {
+    if (!Number.isSafeInteger(amount) || amount < 1) return toast.error(`Enter a positive whole number of ${mode}`);
+    if (requestActive.current) return;
+    requestActive.current = true;
+    statusEpoch.current++;
+    setWindowEnded(false);
+    setStarting(true);
     try {
-      auto = count < 24 && remaining > 0 && !sessionStorage.getItem(autoKey);
-      if (auto) sessionStorage.setItem(autoKey, "1");
+      const response = await fetch(`/api/categories/${categoryId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ target: amount, mode, country, brandId }),
+        signal: AbortSignal.timeout(45_000),
+      });
+      const r = await response.json() as NonNullable<Status> & { error?: string };
+      if (!response.ok) return toast.error(r.error ?? "Collection could not start", { duration: 10_000 });
+      collecting.current = true;
+      setSt(r);
+      lastAdded.current = r.newAds + r.added.length;
+      if (lastAdded.current) router.refresh();
     } catch {
-      /* storage blocked */
+      toast.error("Could not start collection. Please try again.");
+    } finally {
+      requestActive.current = false;
+      setStarting(false);
+      setTick((t) => t + 1);
     }
-    // start() only sets state after the server action resolves (not synchronously).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (auto) void start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryId]);
+  }
 
-  // Poll while running; refresh the feed each time another brand lands.
+  useEffect(() => {
+    if (st?.state !== "running") return;
+    const deadline = st.deadlineAt ?? st.startedAt + 45_000;
+    const timeout = setTimeout(() => setWindowEnded(true), Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timeout);
+  }, [st?.state, st?.id, st?.deadlineAt, st?.startedAt]);
+
   useEffect(() => {
     let live = true;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    void categoryStatus(categoryId).then((s) => {
-      if (!live) return;
-      setSt(s);
+    const epoch = statusEpoch.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    void fetchCategoryStatus(categoryId, mode, country, brandId).then((s) => {
+      if (!live || epoch !== statusEpoch.current) return;
+      if (s) setSt(s);
       if (s?.state === "running") {
-        if (s.done > lastDone.current) {
-          lastDone.current = s.done;
+        collecting.current = true;
+        if (s.newAds + s.added.length > lastAdded.current) {
+          lastAdded.current = s.newAds + s.added.length;
           router.refresh();
         }
-        t = setTimeout(() => setTick((x) => x + 1), 2500);
-      } else if (s?.state === "done" && s.finishedAt && Date.now() - s.finishedAt < 10_000) router.refresh();
+        const delay = s.retryAt ? Math.min(10_000, Math.max(1200, s.retryAt - Date.now())) : 1200;
+        timer = setTimeout(() => setTick((t) => t + 1), delay);
+      } else if (!s && collecting.current) {
+        timer = setTimeout(() => setTick((t) => t + 1), 2500);
+      } else if (s?.finishedAt && notified.current !== s.id) {
+        collecting.current = false;
+        notified.current = s.id;
+        if (s.newAds + s.added.length > lastAdded.current) {
+          lastAdded.current = s.newAds + s.added.length;
+          router.refresh();
+        }
+        if (Date.now() - s.finishedAt < 60_000) {
+          if (s.state === "error") toast.error(s.error ?? "Collection stopped. Retry to continue.", { duration: 10_000 });
+          else if (mode === "brands" ? s.foundBrands?.length : s.newAds) toast.success(mode === "brands" ? "Verified brands ready to open." : `Saved ${s.newAds} new creatives.`);
+        }
+      }
     });
-    return () => {
-      live = false;
-      if (t) clearTimeout(t);
-    };
-  }, [tick, categoryId, router]);
+    return () => { live = false; if (timer) clearTimeout(timer); };
+  }, [tick, categoryId, router, mode, country, brandId]);
 
-  const running = st?.state === "running";
-  if (!running && remaining <= 0) return null;
+  const running = starting || (st?.state === "running" && !windowEnded);
+  const Icon = mode === "brands" ? Search : Images;
+  const found = mode === "brands" ? st?.foundBrands?.length ?? 0 : st?.newAds ?? 0;
+  const title = mode === "brands" ? "Find new brands" : "Add new creatives";
+  const status = starting ? "Starting search…" : running ? "Checking verified sources…"
+    : st?.state === "error" ? st.error : found ? `${found} ${mode === "brands" ? (found === 1 ? "brand" : "brands") : (found === 1 ? "creative" : "creatives")} saved`
+    : (windowEnded || st?.state === "done") ? "No new verified matches in this search." : undefined;
   return (
-    <AnimatePresence mode="wait">
-      {running ? (
-        <motion.div key="run" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="wash-pink flex flex-col gap-3 rounded-[24px] border p-4 sm:p-5">
-          <div className="flex items-center gap-3">
-            <span className="relative grid size-10 place-items-center rounded-full bg-ink text-pink">
-              <Loader2 className="size-4 animate-spin" />
-            </span>
-            <div className="flex min-w-0 flex-col">
-              <span className="text-sm font-semibold">
-                Bringing in {label.toLowerCase()} brands · {st.done}/{st.total}
-              </span>
-              <span className="text-xs text-muted-foreground">Finding each brand&apos;s official page and its latest public ads. New ads appear below as they land.</span>
-            </div>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-card">
-            <motion.div className="h-full rounded-full bg-pink" animate={{ width: `${Math.max(6, (st.done / Math.max(1, st.total)) * 100)}%` }} transition={{ type: "spring", stiffness: 120, damping: 20 }} />
-          </div>
-          {st.added.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {st.added.map((n) => (
-                <motion.span key={n} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="rounded-full bg-card px-2.5 py-1 text-xs font-medium">
-                  {n}
-                </motion.span>
-              ))}
-            </div>
-          )}
-        </motion.div>
-      ) : (
-        <motion.button
-          key="more"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          onClick={() => void start()}
-          className="group/more inline-flex items-center gap-2 self-start rounded-full border bg-card py-1.5 pr-4 pl-1.5 text-sm transition-[border-color,transform] hover:-translate-y-0.5 hover:border-pink/60"
-        >
-          <span className="grid size-7 place-items-center rounded-full bg-secondary transition-colors group-hover/more:bg-pink group-hover/more:text-[#0a0a0b]">
-            <Plus className="size-3.5" />
-          </span>
-          Add {Math.min(8, remaining)} more {label.toLowerCase()} brands
-          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-            <Sparkles className="size-3" /> {remaining} waiting
-          </span>
-        </motion.button>
+    <div className="flex min-w-0 flex-col gap-2">
+      <button type="button" onClick={() => void start()} disabled={running} className="group flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-progress">
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl border bg-background">
+          {running ? <Loader2 className="size-4 animate-spin" /> : <Icon className="size-4" />}
+        </span>
+        {title}
+        <ArrowUpRight className="ml-auto size-4 shrink-0 text-muted-foreground group-disabled:invisible" />
+      </button>
+      {status && <p role="status" className="px-2 text-xs text-muted-foreground">{status}</p>}
+      {!!st?.foundBrands?.length && (
+        <ul aria-label="New brands" className="space-y-1 px-2">
+          {st.foundBrands.map(brand => (
+            <li key={brand.id}><Link className="inline-flex items-center gap-1 text-sm font-medium underline underline-offset-2" href={`/brands/${brand.id}`}>{brand.name}<ArrowUpRight className="size-3" /></Link></li>
+          ))}
+        </ul>
       )}
-    </AnimatePresence>
+    </div>
   );
 }

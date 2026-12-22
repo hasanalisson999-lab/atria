@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import type { MyBrand } from "@/lib/my-brand";
+import { emptyBrand, type MyBrand } from "@/lib/my-brand";
 import { getSql, isUnavailable } from "@/lib/server/db";
 import { readStore, writeStore } from "@/lib/server/my-brand";
 
@@ -13,12 +13,13 @@ export async function saveMyBrand(edit: BrandEdit): Promise<{ ok: true } | { ok:
   const sql = getSql();
   if (isUnavailable(sql)) return { ok: false, error: sql.reason };
   const store = await readStore();
-  const cur = store.items.find((b) => b.id === store.activeId);
-  if (!cur) return { ok: false, error: "No brand profile" };
+  const existing = store.items.find((b) => b.id === store.activeId);
+  const cur = existing ?? { ...emptyBrand("b1"), onboardedAt: new Date().toISOString() };
   const clip = (v: string, n = 400) => String(v ?? "").trim().slice(0, n);
   const list = (v: string[]) => [...new Set(v.map((x) => clip(x, 60)).filter(Boolean))].slice(0, 20);
   const next: MyBrand = {
     ...cur,
+    onboardedAt: cur.onboardedAt ?? new Date().toISOString(),
     name: clip(edit.name, 80),
     url: clip(edit.url, 200),
     products: clip(edit.products),
@@ -31,7 +32,8 @@ export async function saveMyBrand(edit: BrandEdit): Promise<{ ok: true } | { ok:
     competitors: list(edit.competitors),
     keywords: list(edit.keywords),
   };
-  await writeStore({ ...store, items: store.items.map((b) => (b.id === cur.id ? next : b)) });
+  const items = existing ? store.items.map((b) => (b.id === cur.id ? next : b)) : [...store.items, next];
+  await writeStore({ activeId: next.id, items });
   if (next.competitors.length) {
     const names = next.competitors.map((c) => c.toLowerCase().replace(/[^a-z0-9]/g, ""));
     await sql`update public.brands set status = 'tracked', tracked_at = coalesce(tracked_at, now())

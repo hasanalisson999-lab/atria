@@ -1,65 +1,61 @@
-"use client";
-
-import { Sparkles } from "lucide-react";
+﻿import { ArrowUpRight } from "@/components/icons";
 import Link from "next/link";
 import { BrandAvatar } from "@/components/brand-avatar";
-import { cn } from "@/lib/utils";
+import { DiscoverRail } from "./discover-rail";
 
 export interface RailBrand {
   id: string;
   name: string;
   logo: string | null;
   small: string | null;
+  domain?: string | null;
   ads: number;
   href: string;
-  on: boolean;
+  followed?: boolean;
+  relevant?: boolean;
 }
 
-/**
- * The row of brands above the Discover feed (Atria). Cinema, Ledger and Pop hide it: they show brands their own way.
- * `all` is the "All brands" entry (only on the main row).
- */
-export function BrandRail({ brands, all, title, hint }: { brands: RailBrand[]; all?: { href: string; on: boolean }; title?: string; hint?: string }) {
-    const heading = title && (
-    <span
-      className={cn(
-        "flex items-center gap-2 text-xs font-semibold text-muted-foreground",
-      )}
-    >
-      <Sparkles className="size-3.5 text-pink-ink dark:text-pink" /> {title}
-      {hint && <span className="font-normal normal-case">· {hint}</span>}
-    </span>
-  );
-
-  // Atria
+/** Pure logo-only brand strip: click any brand logo to open its brand page. */
+export function BrandRail({
+  brands,
+  directoryHref,
+}: {
+  brands: RailBrand[];
+  directoryHref: string;
+  category?: string;
+  title?: string;
+}) {
   return (
-    <div className="flex flex-col gap-2">
-      {heading}
-      <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
-        {all && (
-          <Link href={all.href} scroll={false} className={cn("flex w-[4.75rem] shrink-0 flex-col items-center gap-1.5 rounded-2xl p-1.5 transition-colors hover:bg-secondary", all.on && "bg-secondary")}>
-            <span className={cn("grid size-12 place-items-center rounded-full border bg-card font-display text-xs font-semibold", all.on && "ring-2 ring-pink ring-offset-2 ring-offset-background")}>All</span>
-            <span className="w-full truncate text-center text-[0.7rem] font-medium">All brands</span>
-          </Link>
-        )}
-        {brands.map((b) => (
-          <Link
-            key={b.id}
-            href={b.href}
-            scroll={false}
-            title={`${b.name} · ${b.ads} creatives`}
-            className={cn("group/brand flex w-[4.75rem] shrink-0 flex-col items-center gap-1.5 rounded-2xl p-1.5 transition-colors hover:bg-secondary", b.on && "bg-secondary")}
-          >
-            <BrandAvatar
-              name={b.name}
-              src={b.logo}
-              fallbackSrc={b.small}
-              className={cn("size-12 transition-transform duration-300 ease-[var(--ease-out-quart)] group-hover/brand:scale-110", b.on && "ring-2 ring-pink ring-offset-2 ring-offset-background")}
-            />
-            <span className="w-full truncate text-center text-[0.7rem] font-medium">{b.name}</span>
-          </Link>
-        ))}
-      </div>
-    </div>
+    <DiscoverRail
+      label="Relevant brands"
+      action={
+        <Link
+          href={directoryHref}
+          prefetch={false}
+          className="inline-flex items-center gap-1 px-1 py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          All <ArrowUpRight aria-hidden className="size-3.5" />
+        </Link>
+      }
+    >
+      {brands.map((brand) => (
+        <Link
+          key={brand.id}
+          href={brand.href}
+          prefetch={false}
+          aria-label={brand.name}
+          title={brand.name}
+          className="group relative flex h-9 min-w-9 shrink-0 snap-start items-center justify-center rounded-lg px-1 transition-transform duration-200 hover:scale-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <BrandAvatar
+            name={brand.name}
+            src={brand.logo}
+            fallbackSrc={brand.small}
+            domain={brand.domain}
+            className="h-7 w-auto min-w-7 max-w-14 text-xs"
+          />
+        </Link>
+      ))}
+    </DiscoverRail>
   );
 }

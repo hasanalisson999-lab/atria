@@ -1,4 +1,15 @@
-reports/
+.git
 .vercel
-**/.next
+.turbo
+**/.turbo
+node_modules
 **/node_modules
+**/.next
+**/dist
+**/coverage
+reports
+.env
+.env.*
+*.log
+
+.claude

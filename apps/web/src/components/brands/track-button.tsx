@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, EyeOff, Plus, Undo2 } from "lucide-react";
+import { Check, EyeOff, Plus, Undo2 } from "@/components/icons";
+import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import { toast } from "sonner";
 import { setBrandStatus } from "@/app/actions";
@@ -10,6 +11,7 @@ type Status = "tracked" | "discovered" | "ignored";
 
 /** Track / Untrack toggle with optimistic state and an animated check. */
 export function TrackButton({ brandId, status, className, size = "md" }: { brandId: string; status: Status; className?: string; size?: "sm" | "md" }) {
+  const router = useRouter();
   const [optimistic, setOptimistic] = useOptimistic(status);
   const [pending, start] = useTransition();
   const tracked = optimistic === "tracked";
@@ -21,38 +23,42 @@ export function TrackButton({ brandId, status, className, size = "md" }: { brand
     start(async () => {
       setOptimistic(next);
       const r = await setBrandStatus(brandId, next);
-      if (r.ok) toast.success(r.message ?? "Saved");
-      else toast.error(r.error);
+      if (r.ok) {
+        toast.success(r.message ?? "Saved");
+        router.refresh();
+      } else {
+        toast.error(r.error);
+      }
     });
   };
 
   return (
     <button
+      type="button"
       onClick={toggle}
       disabled={pending}
-      aria-pressed={tracked}
-      className={cn(
-        "relative z-[2] inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-[background-color,color,box-shadow,transform] duration-300 ease-[var(--ease-out-quart)] active:scale-95",
-        size === "sm" ? "h-7 px-2.5 text-xs" : "h-9 px-3.5 text-sm",
-        tracked ? "bg-ink text-ink-foreground" : "border bg-card hover:border-foreground/25 hover:shadow-[var(--shadow-card)]",
-        className,
-      )}
+      aria-label={tracked ? "Following. Press to stop" : "Follow"}
+      data-size={size}
+      data-variant={tracked ? "primary" : "outline"}
+      className={cn("atria-btn z-[2]", className)}
     >
       <span className="relative grid size-3.5 place-items-center">
         <Plus className={cn("absolute size-3.5 transition-all duration-300", tracked ? "scale-0 rotate-90 opacity-0" : "scale-100 opacity-100")} />
-        <Check className={cn("absolute size-3.5 text-pink transition-all duration-300", tracked ? "scale-100 opacity-100" : "scale-0 -rotate-90 opacity-0")} />
+        <Check className={cn("absolute size-3.5 transition-all duration-300", tracked ? "scale-100 opacity-100" : "scale-0 -rotate-90 opacity-0")} />
       </span>
-      {tracked ? "Tracking" : "Track"}
+      {tracked ? "Following" : "Follow"}
     </button>
   );
 }
 
 export function IgnoreButton({ brandId, status, className }: { brandId: string; status: Status; className?: string }) {
+  const router = useRouter();
   const [optimistic, setOptimistic] = useOptimistic(status);
   const [pending, start] = useTransition();
   const ignored = optimistic === "ignored";
   return (
     <button
+      type="button"
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -60,8 +66,12 @@ export function IgnoreButton({ brandId, status, className }: { brandId: string; 
           const next: Status = ignored ? "discovered" : "ignored";
           setOptimistic(next);
           const r = await setBrandStatus(brandId, next);
-          if (r.ok) toast.success(r.message ?? "Saved");
-          else toast.error(r.error);
+          if (r.ok) {
+            toast.success(r.message ?? "Saved");
+            router.refresh();
+          } else {
+            toast.error(r.error);
+          }
         });
       }}
       disabled={pending}

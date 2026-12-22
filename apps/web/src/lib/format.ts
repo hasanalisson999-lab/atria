@@ -28,9 +28,9 @@ export interface AdReason {
 export function adReason(ad: { days_running: number | null; is_active: boolean; variants: number; variations_count: number; start_date: string | null; brand_status?: string | null }): AdReason | null {
   const d = ad.days_running ?? 0;
   const versions = Math.max(ad.variants, ad.variations_count);
-  if (d >= 90 && ad.is_active) return { label: "Evergreen", why: `Live for ${d} days and still running: it keeps selling.`, tone: "hot" };
-  if (versions >= 3) return { label: `Scaled ×${versions}`, why: `Running as ${versions} ads: the brand is putting budget behind it.`, tone: "scaled" };
-  if (d >= 30) return { label: "Proven", why: `Ran ${d} days: brands rarely keep losers on for a month.`, tone: "hot" };
+  if (d >= 90 && ad.is_active) return { label: "Long running", why: `Observed active for ${d} days. Sales and spend are not disclosed.`, tone: "hot" };
+  if (versions >= 3) return { label: `${versions} versions`, why: `${versions} ad versions observed in the library.`, tone: "scaled" };
+  if (d >= 30) return { label: "30+ days", why: `Observed in the library for ${d} days.`, tone: "hot" };
   const start = ad.start_date ? Date.parse(`${ad.start_date.slice(0, 10)}T00:00:00Z`) : NaN;
   if (Number.isFinite(start) && Date.now() - start <= 7 * 864e5) return { label: "New launch", why: "Started in the last 7 days: a fresh test to watch.", tone: "new" };
   if (ad.brand_status === "tracked") return { label: "Tracked", why: "From a brand you track.", tone: "tracked" };

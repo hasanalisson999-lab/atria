@@ -6,13 +6,10 @@ import { loadRootEnv } from "@signal/shared/env-file";
  *   npm run benchmark                 -> prints the plan and cost estimate, spends nothing
  *   npm run benchmark -- --confirm    -> runs it (every run is cost-capped and logged to the cost ledger)
  */
-import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import {
   APIFY_ACTORS,
   ApifyClient,
   CostLedger,
-  MemoryLedgerStore,
   PostgresLedgerStore,
   envStatus,
   estimateApifyUsd,
@@ -21,10 +18,9 @@ import {
   normalizeAdLibraryItem,
   requireEnv,
   type KeywordQuery,
-  type LedgerStore,
   type NormalizedAd,
 } from "@signal/shared";
-import { createSql, fromPostgresJs, upsertAds, type Queryable } from "@signal/shared/db";
+import { createSql, fromPostgresJs, upsertAds } from "@signal/shared/db";
 
 const QUERIES: KeywordQuery[] = [
   { term: "gym shorts", country: "US", limit: 70, activeOnly: true },
@@ -36,8 +32,7 @@ const QUERIES: KeywordQuery[] = [
 const ACTORS = ["curious_coder/facebook-ads-library-scraper", "automly/facebook-ad-library-scraper"];
 const MEDIA_SAMPLE = 15;
 
-const envFile = loadRootEnv();
-const repoRoot = envFile ? dirname(envFile) : join(process.cwd(), "..");
+loadRootEnv();
 const confirm = process.argv.includes("--confirm");
 const { APIFY_TOKEN } = requireEnv(["APIFY_TOKEN"]);
 const limits = guardrails();
@@ -60,19 +55,13 @@ if (totalEstimate > limits.APPROVAL_THRESHOLD_USD) {
   process.exit(1);
 }
 
-// Cost ledger: Postgres when the DB is configured, otherwise in-memory (and written to the report).
-let store: LedgerStore = new MemoryLedgerStore();
-let closeDb = async () => {};
-let db: Queryable | null = null;
-if (envStatus().find((e) => e.key === "DATABASE_URL")?.state === "configured") {
-  const sql = createSql(process.env.DATABASE_URL!, { max: 2, appName: "signal-benchmark" });
-  db = fromPostgresJs(sql);
-  store = new PostgresLedgerStore(db);
-  closeDb = () => sql.end({ timeout: 5 });
-  console.log("Cost ledger: Postgres (public.cost_ledger)");
-} else {
-  console.log("Cost ledger: in-memory (DATABASE_URL not ready). Entries are saved in the report.");
-}
+// Confirmed runs require hosted persistence; no local scrape exports or generated live fixtures.
+if (envStatus().find((e) => e.key === "DATABASE_URL")?.state !== "configured") throw new Error("A configured hosted DATABASE_URL is required before running the benchmark.");
+const sql = createSql(process.env.DATABASE_URL!, { max: 2, appName: "signal-benchmark" });
+const db = fromPostgresJs(sql);
+const store = new PostgresLedgerStore(db);
+const closeDb = () => sql.end({ timeout: 5 });
+console.log("Cost ledger: Postgres (public.cost_ledger)");
 const ledger = new CostLedger(store, { defaultMonthlyBudgetUsd: limits.MONTHLY_BUDGET_USD, approvalThresholdUsd: limits.APPROVAL_THRESHOLD_USD });
 const client = new ApifyClient(APIFY_TOKEN, { retries: 4, onRetry: (i) => console.warn(`  retry #${i.attempt} in ${i.delayMs}ms: ${String(i.error).slice(0, 120)}`) });
 
@@ -207,17 +196,6 @@ for (const r of results) {
   });
 }
 
-// Save raw output (local only, gitignored) and two real fixtures per actor for normalizer tests.
-const rawDir = join(repoRoot, "reports", "benchmark-raw");
-mkdirSync(rawDir, { recursive: true });
-for (const r of results) {
-  const slug = r.id.replace("/", "__");
-  writeFileSync(join(rawDir, `${slug}.json`), JSON.stringify(r.rawItems, null, 2));
-  if (r.rawItems.length) {
-    writeFileSync(join(repoRoot, "packages/shared/test/fixtures", `real-${slug}.json`), JSON.stringify(r.rawItems.slice(0, 2), null, 2));
-  }
-}
-
 const spentTotal = rows.reduce((a, r) => a + r.usd, 0);
 const fmt$ = (n: number | null) => (n === null ? "n/a" : `$${n.toFixed(n < 1 ? 3 : 2)}`);
 const lines: string[] = [];
@@ -245,9 +223,7 @@ for (const r of rows) {
   lines.push("");
 }
 lines.push("## Recommendation", "", "_Filled in after reviewing the numbers above._", "");
-const reportPath = join(repoRoot, "reports", "source-benchmark.md");
-writeFileSync(reportPath, lines.join("\n"));
-writeFileSync(join(repoRoot, "reports", "source-benchmark.json"), JSON.stringify({ rows, common: common.length, spentTotal, ledger: store instanceof MemoryLedgerStore ? store.entries : "postgres" }, null, 2));
+await db.query("insert into public.app_settings(key,value) values ('source-benchmark',$1::text::jsonb) on conflict(key) do update set value=excluded.value,updated_at=now()", [JSON.stringify({ rows, common: common.length, spentTotal, ledger: "postgres", report: lines.join("\n"), checkedAt: new Date().toISOString() })]);
 
 // Every ad found is real public data: keep it in the library (idempotent upsert).
 if (db) {
@@ -264,6 +240,6 @@ if (db) {
   console.log(`Library: +${inserted} new ads, ${updated} refreshed, +${newBrands} new brands`);
 }
 
-console.log(`\nReport: ${reportPath}`);
+console.log("\nReport: hosted database (source-benchmark)");
 console.log(`Spent: ${fmt$(spentTotal)}`);
 await closeDb();

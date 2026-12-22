@@ -49,7 +49,8 @@ export async function upsertBrands(db: Queryable, brands: (NormalizedBrand & { c
        page_category = coalesce(excluded.page_category, b.page_category),
        quality       = case when b.is_curated or b.status = 'tracked' then 'brand' else b.quality end,
        last_seen_at  = now()
-     returning coalesce(b.merged_into, b.id) as id, b.platform_page_id, (xmax = 0) as inserted`,
+     -- A directory merge must never rewrite an ad's actual advertiser identity.
+     returning b.id, b.platform_page_id, (xmax = 0) as inserted`,
     [JSON.stringify(rows)],
   );
 
@@ -72,10 +73,25 @@ export interface AdUpsertResult {
   newBrandPageIds: string[];
 }
 
+/** Supplier creative IDs never replace a verified native Meta archive ID. */
+export function canonicalAdIdentity(ad: NormalizedAd): NormalizedAd {
+  const raw = ad.raw && typeof ad.raw === "object" ? ad.raw as Record<string, unknown> : {};
+  const id = raw.adspo_creative_id && typeof raw.library_ad_id === "string" ? raw.library_ad_id : null;
+  return ad.source === "meta_ad_library" && id && /^\d+$/.test(id) ? { ...ad, sourceAdId: id } : ad;
+}
+
+export async function groupExactCreatives(db: Queryable, hashes: string[], field: "creative_hash" | "media_fingerprint" = "creative_hash") {
+  if (!hashes.length) return;
+  await db.query(`update public.ads a set creative_group=g.grp from (
+    select brand_id,${field},min(coalesce(creative_group,id::text)) as grp from public.ads
+    where ${field}=any($1::text[]) and brand_id is not null group by brand_id,${field} having count(*)>1
+  ) g where a.brand_id=g.brand_id and a.${field}=g.${field} and a.creative_group is distinct from g.grp`, [[...new Set(hashes)]]);
+}
+
 export async function upsertAds(db: Queryable, ads: NormalizedAd[]): Promise<AdUpsertResult> {
   // Same ad can appear twice in one batch (e.g. two keywords): keep the last occurrence.
   const unique = new Map<string, NormalizedAd>();
-  for (const ad of ads) unique.set(`${ad.source}:${ad.sourceAdId}`, ad);
+  for (const input of ads) { const ad = canonicalAdIdentity(input); unique.set(`${ad.source}:${ad.sourceAdId}`, ad); }
   const list = [...unique.values()];
   if (!list.length) return { inserted: 0, updated: 0, newBrands: 0, newBrandPageIds: [] };
 
@@ -135,19 +151,22 @@ export async function upsertAds(db: Queryable, ads: NormalizedAd[]): Promise<AdU
        start_date       = coalesce(a.start_date, excluded.start_date),
        end_date         = excluded.end_date,
        is_active        = excluded.is_active,
-       creative_hash    = coalesce(excluded.creative_hash, a.creative_hash),
+       creative_hash    = case when a.raw is not null and a.raw->>'adspo_creative_id' is null and excluded.raw->>'adspo_creative_id' is not null then coalesce(a.creative_hash,excluded.creative_hash) else coalesce(excluded.creative_hash,a.creative_hash) end,
+       creative_group   = case when a.media_fingerprint is null and a.creative_hash is distinct from excluded.creative_hash and not(a.raw is not null and a.raw->>'adspo_creative_id' is null and excluded.raw->>'adspo_creative_id' is not null) then null else a.creative_group end,
        collation_id     = coalesce(excluded.collation_id, a.collation_id),
        variations_count = greatest(a.variations_count, excluded.variations_count),
-       raw              = coalesce(excluded.raw, a.raw),
-       thumbnail_url    = coalesce(excluded.thumbnail_url, a.thumbnail_url),
-       video_url        = coalesce(excluded.video_url, a.video_url),
+       raw              = case when a.raw is not null and a.raw->>'adspo_creative_id' is null and excluded.raw->>'adspo_creative_id' is not null then a.raw else coalesce(excluded.raw, a.raw) end,
+       thumbnail_url    = case when a.raw is not null and a.raw->>'adspo_creative_id' is null and excluded.raw->>'adspo_creative_id' is not null then coalesce(a.thumbnail_url,excluded.thumbnail_url) else coalesce(excluded.thumbnail_url,a.thumbnail_url) end,
+       video_url        = case when a.raw is not null and a.raw->>'adspo_creative_id' is null and excluded.raw->>'adspo_creative_id' is not null then coalesce(a.video_url,excluded.video_url) else coalesce(excluded.video_url,a.video_url) end,
        media_count      = greatest(a.media_count, excluded.media_count),
        last_seen_at     = now()
+     where excluded.raw->>'meta_archive_metadata' is null or a.raw->>'meta_archive_metadata' is not null
      returning (xmax = 0) as inserted`,
     [JSON.stringify(rows)],
   );
 
   const inserted = result.filter((r) => r.inserted).length;
+  await groupExactCreatives(db, list.flatMap((ad) => ad.creativeHash ? [ad.creativeHash] : []));
   return { inserted, updated: result.length - inserted, newBrands: brands.inserted, newBrandPageIds: brands.newPageIds };
 }
 

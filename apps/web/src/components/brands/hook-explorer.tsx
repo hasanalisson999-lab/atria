@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, ArrowUpRight, Copy, Flame, Loader2, MessageCircle, Play, Search, Sparkles, Wand2 } from "lucide-react";
+import { ArrowUp, ArrowUpRight, Copy, Flame, Loader2, MessageCircle, Play, Search, Sparkles, Wand2 } from "@/components/icons";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -37,12 +37,12 @@ function MiniAd({ ad, onOpen, caption, className }: { ad: FeedAd; onOpen: () => 
           <span className="grid aspect-[4/5] place-items-center bg-surface p-3 text-center text-xs text-muted-foreground">{ad.headline ?? ad.body_text?.slice(0, 80) ?? "Text ad"}</span>
         )}
         <span className="absolute inset-0 grid place-items-center bg-black/0 opacity-0 transition-[opacity,background-color] duration-200 group-hover/mini:bg-black/25 group-hover/mini:opacity-100">
-          <span className="grid size-9 place-items-center rounded-full bg-white text-black shadow-lg">
+          <span className="grid size-9 place-items-center rounded-lg bg-card text-black shadow-lg">
             <Play className="size-3.5 fill-current" />
           </span>
         </span>
         {(ad.days_running ?? 0) > 0 && (
-          <span className="absolute top-1.5 left-1.5 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-[0.6rem] text-white backdrop-blur">{daysText(ad.days_running)}</span>
+          <span className="absolute top-1.5 left-1.5 rounded-md bg-black/60 px-1.5 py-0.5 tabular-nums text-[11px] text-white backdrop-blur">{daysText(ad.days_running)}</span>
         )}
       </span>
       {caption !== undefined && (
@@ -76,7 +76,7 @@ function AskHook({ hook, brandName }: { hook: Hook; brandName: string }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
       <div className="flex items-center gap-2">
-        <span className="grid size-7 place-items-center rounded-full bg-ink text-pink">
+        <span className="grid size-7 place-items-center rounded-lg bg-ink text-pink">
           <MessageCircle className="size-3.5" />
         </span>
         <span className="text-sm font-semibold">Ask AI about this hook</span>
@@ -90,7 +90,7 @@ function AskHook({ hook, brandName }: { hook: Hook; brandName: string }) {
             key={s.label}
             disabled={pending}
             onClick={() => ask(s.q)}
-            className="inline-flex items-center gap-1 rounded-full border bg-surface px-3 py-1.5 text-xs transition-[border-color,background-color,transform] duration-200 hover:-translate-y-px hover:border-pink/60 hover:bg-card disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border bg-surface px-3 py-1.5 text-xs transition-[border-color,background-color,transform] duration-200 hover:-translate-y-px hover:border-pink/60 hover:bg-card disabled:opacity-50"
           >
             <Wand2 className="size-3 text-pink-ink dark:text-pink" />
             {s.label}
@@ -99,14 +99,14 @@ function AskHook({ hook, brandName }: { hook: Hook; brandName: string }) {
       </div>
       <AnimatePresence initial={false}>
         {answers.map((a, i) => (
-          <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-2 rounded-xl bg-surface p-3.5">
+          <motion.div key={i} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col gap-2 rounded-xl bg-surface p-4">
             <span className="text-xs font-medium text-muted-foreground">{a.q}</span>
             <Answer text={a.text} citations={a.citations} compact />
-            {a.model && <span className="font-mono text-[0.6rem] text-muted-foreground/70">by {a.model} · free</span>}
+            {a.model && <span className="tabular-nums text-[11px] text-muted-foreground/70">by {a.model} · free</span>}
           </motion.div>
         ))}
         {pending && (
-          <motion.div key="pending" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col gap-2 rounded-xl bg-surface p-3.5">
+          <motion.div key="pending" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex flex-col gap-2 rounded-xl bg-surface p-4">
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" /> Thinking with real ads from your library…
             </span>
@@ -121,10 +121,10 @@ function AskHook({ hook, brandName }: { hook: Hook; brandName: string }) {
           e.preventDefault();
           ask(input);
         }}
-        className="flex items-center gap-2 rounded-full border bg-surface p-1 pl-4 transition-[border-color,box-shadow] focus-within:border-pink/60 focus-within:shadow-[0_0_0_4px_var(--pink-soft)]"
+        className="flex items-center gap-2 rounded-lg border bg-surface p-1 pl-4 transition-[border-color,box-shadow] focus-within:border-pink/60 focus-within:shadow-[0_0_0_4px_var(--pink-soft)]"
       >
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask anything about this hook…" className="min-w-0 flex-1 bg-transparent text-sm outline-none" />
-        <button disabled={!input.trim() || pending} className="grid size-8 place-items-center rounded-full bg-pink text-[#0a0a0b] transition-[transform,opacity] hover:scale-105 disabled:opacity-40" aria-label="Ask">
+        <button disabled={!input.trim() || pending} className="grid size-8 place-items-center rounded-full bg-pink text-white transition-[transform,opacity] hover:scale-105 disabled:opacity-40" aria-label="Ask">
           <ArrowUp className="size-4" />
         </button>
       </form>
@@ -142,14 +142,14 @@ function CompareOthers({ hook, brandId, onOpen }: { hook: Hook; brandId: string;
           setState("loading");
           void compareHook(hook.text, brandId).then((r) => setState(r.ok ? r.data : []));
         }}
-        className="group/cmp flex items-center gap-2 self-start rounded-full border px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+        className="group/cmp flex items-center gap-2 self-start rounded-lg border px-4 py-2 text-xs font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
       >
         <Search className="size-3.5" /> Compare with other brands using this angle
       </button>
     );
   return (
-    <section className="flex flex-col gap-2.5 rounded-2xl border p-4">
-      <h4 className="text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">Other brands, same angle</h4>
+    <section className="flex flex-col gap-3 rounded-2xl border p-4">
+      <h4 className="text-xs font-medium tracking-[-0.02em] text-muted-foreground uppercase">Other brands, same angle</h4>
       {state === "loading" ? (
         <div className="grid grid-cols-3 gap-3">
           {[0, 1, 2].map((i) => (
@@ -208,7 +208,7 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
       {/* Hook list */}
       <aside className="flex flex-col gap-3 lg:sticky lg:top-[7.75rem]">
         <div className="flex items-center gap-2">
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border bg-card px-3 focus-within:border-pink/60">
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border bg-card px-3 focus-within:border-pink/60">
             <Search className="size-3.5 text-muted-foreground" />
             <input
               value={filter}
@@ -220,7 +220,7 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
               className="min-w-0 flex-1 bg-transparent text-sm outline-none"
             />
           </label>
-          <div className="flex rounded-full bg-secondary p-0.5 text-xs">
+          <div className="flex rounded-lg bg-secondary p-0.5 text-xs">
             {(["longest", "used", "ai"] as Sort[]).map((s) => (
               <button
                 key={s}
@@ -228,9 +228,9 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
                   setSort(s);
                   setSel(0);
                 }}
-                className={cn("relative rounded-full px-2.5 py-1 font-medium transition-colors", sort === s ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+                className={cn("relative rounded-lg px-3 py-1 font-medium transition-colors", sort === s ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
               >
-                {sort === s && <motion.span layoutId="hook-sort" className="absolute inset-0 rounded-full bg-card shadow-[var(--shadow-card)]" transition={{ type: "spring", bounce: 0.2, duration: 0.4 }} />}
+                {sort === s && <motion.span layoutId="hook-sort" className="absolute inset-0 rounded-lg bg-card shadow-[var(--shadow-card)]" transition={{ type: "spring", bounce: 0.2, duration: 0.4 }} />}
                 <span className="relative">{s === "longest" ? "Longest" : s === "used" ? "Most used" : "AI"}</span>
               </button>
             ))}
@@ -244,20 +244,20 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
                 <button
                   onClick={() => pick(i)}
                   className={cn(
-                    "group/h relative flex w-full items-start gap-3 rounded-2xl px-3.5 py-3 text-left transition-colors duration-200",
+                    "group/h relative flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors duration-200",
                     active ? "text-ink-foreground" : "hover:bg-secondary/70",
                   )}
                   style={{ animation: "var(--animate-enter)", animationDelay: `${Math.min(i, 14) * 22}ms` }}
                 >
                   {active && <motion.span layoutId="hook-active" className="absolute inset-0 rounded-2xl bg-ink" transition={{ type: "spring", bounce: 0.18, duration: 0.45 }} />}
-                  <span className={cn("relative mt-0.5 font-mono text-[0.68rem] tabular-nums", active ? "text-pink" : "text-muted-foreground")}>{String(i + 1).padStart(2, "0")}</span>
+                  <span className={cn("relative mt-0.5 text-[11px] tabular-nums", active ? "text-pink" : "text-muted-foreground")}>{String(i + 1).padStart(2, "0")}</span>
                   <span className="relative flex min-w-0 flex-1 flex-col gap-1.5">
                     <span className="line-clamp-2 text-sm leading-snug font-medium">{h.text}</span>
-                    <span className={cn("flex items-center gap-1.5 text-[0.68rem]", active ? "text-ink-foreground/65" : "text-muted-foreground")}>
+                    <span className={cn("flex items-center gap-1.5 text-[11px]", active ? "text-ink-foreground/65" : "text-muted-foreground")}>
                       {h.maxDays >= 30 && <Flame className="size-3 text-pink" />}
                       {h.maxDays}d · {h.ads} ad{h.ads === 1 ? "" : "s"}
                       {h.source === "ai" && (
-                        <span className={cn("ml-1 inline-flex items-center gap-0.5 rounded-full px-1.5", active ? "bg-ink-foreground/15" : "bg-pink-soft text-pink-ink")}>
+                        <span className={cn("ml-1 inline-flex items-center gap-0.5 rounded-lg px-1.5", active ? "bg-ink-foreground/15" : "bg-pink-soft text-pink-ink")}>
                           <Sparkles className="size-2.5" /> AI
                         </span>
                       )}
@@ -276,30 +276,30 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
         <AnimatePresence mode="wait">
           {hook && (
             <motion.div key={key} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.25, ease: [0.25, 1, 0.5, 1] }} className="flex flex-col gap-4">
-              <div className="wash-pink relative flex flex-col gap-4 overflow-hidden rounded-[28px] border p-6">
-                <span className="flex items-center gap-2 text-[0.7rem] font-semibold tracking-wide text-pink-ink uppercase dark:text-pink">
+              <div className="wash-pink relative flex flex-col gap-4 overflow-hidden rounded-2xl border p-6">
+                <span className="flex items-center gap-2 text-xs font-semibold tracking-wide text-pink-ink uppercase dark:text-pink">
                   <Sparkles className="size-3.5" /> {hook.source === "ai" ? "AI-detected video hook" : "Opening line"}
                 </span>
-                <p className="font-display text-[1.6rem] leading-[1.15] font-semibold tracking-[-0.03em] sm:text-[1.9rem]">&ldquo;{hook.text}&rdquo;</p>
+                <p className="font-display text-[28px] leading-[1.15] font-medium tracking-[-0.02em] sm:text-[32px]">&ldquo;{hook.text}&rdquo;</p>
                 <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-1", hook.maxDays >= 30 ? "bg-ink text-ink-foreground" : "border bg-card")}>
+                  <span className={cn("inline-flex items-center gap-1 rounded-lg px-3 py-1", hook.maxDays >= 30 ? "bg-ink text-ink-foreground" : "border bg-card")}>
                     {hook.maxDays >= 30 && <Flame className="size-3 text-pink" />} ran up to {hook.maxDays} days
                   </span>
-                  <span className="rounded-full border bg-card px-2.5 py-1">
+                  <span className="rounded-lg border bg-card px-3 py-1">
                     {hook.ads} ad{hook.ads === 1 ? "" : "s"}
                   </span>
-                  {hook.active > 0 && <span className="rounded-full bg-ok-soft px-2.5 py-1 text-ok">{hook.active} live now</span>}
+                  {hook.active > 0 && <span className="rounded-lg bg-ok-soft px-3 py-1 text-ok">{hook.active} live now</span>}
                   <span className="ml-auto flex gap-1.5">
                     <button
                       onClick={() => {
                         void navigator.clipboard.writeText(hook.text);
                         toast.success("Hook copied");
                       }}
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border bg-card px-3 font-medium transition-colors hover:bg-secondary"
+                      data-variant="outline" className="atria-btn"
                     >
                       <Copy className="size-3.5" /> Copy
                     </button>
-                    <button onClick={() => panel.open(hook.exampleId, [{ id: hook.exampleId }])} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3 font-medium text-ink-foreground">
+                    <button onClick={() => panel.open(hook.exampleId, [{ id: hook.exampleId }])} data-variant="primary" className="atria-btn">
                       <Play className="size-3 fill-current" /> Watch ad
                     </button>
                   </span>
@@ -309,12 +309,12 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
               <AskHook key={key} hook={hook} brandName={brandName} />
 
               {/* Where the brand used it */}
-              <section className="flex flex-col gap-2.5">
-                <h4 className="text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">
+              <section className="flex flex-col gap-3">
+                <h4 className="text-xs font-medium tracking-[-0.02em] text-muted-foreground uppercase">
                   {brandName} ads with this hook {ex && ex !== "error" ? `· ${ex.same.length}` : ""}
                 </h4>
                 {!ex ? (
-                  <div className="flex gap-2.5">
+                  <div className="flex gap-3">
                     {[0, 1, 2, 3].map((i) => (
                       <div key={i} className="skeleton-shimmer aspect-[4/5] w-28 shrink-0 rounded-xl" />
                     ))}
@@ -322,7 +322,7 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
                 ) : ex === "error" ? (
                   <p className="text-sm text-muted-foreground">Couldn&apos;t load these ads.</p>
                 ) : (
-                  <div className="no-scrollbar -mx-1 flex items-start gap-2.5 overflow-x-auto px-1 pb-1">
+                  <div className="no-scrollbar -mx-1 flex items-start gap-3 overflow-x-auto px-1 pb-1">
                     {ex.same.map((a) => (
                       <MiniAd key={a.id} ad={a} onOpen={() => open(ex.same, a.id)} className="w-28 shrink-0" />
                     ))}
@@ -331,10 +331,10 @@ export function HookExplorer({ hooks, brandId, brandName }: { hooks: Hook[]; bra
               </section>
 
               {/* The brand's own ads on the same angle */}
-              <section className="flex flex-col gap-2.5">
-                <h4 className="flex items-center gap-2 text-[0.75rem] font-semibold tracking-wide text-muted-foreground uppercase">
+              <section className="flex flex-col gap-3">
+                <h4 className="flex items-center gap-2 text-xs font-medium tracking-[-0.02em] text-muted-foreground uppercase">
                   More {brandName} ads on this angle
-                  {ex && ex !== "error" && <span className="rounded-full bg-secondary px-2 py-px font-mono text-[0.65rem] normal-case">{ex.related.length}</span>}
+                  {ex && ex !== "error" && <span className="rounded-md bg-secondary px-2 py-px tabular-nums text-[11px] normal-case">{ex.related.length}</span>}
                 </h4>
                 {!ex ? (
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

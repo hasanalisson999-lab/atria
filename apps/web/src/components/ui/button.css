@@ -1,0 +1,82 @@
+/*
+ * Buttons. Pills in normal case: the everyday one has a thin outline and fills with ink when you reach for it,
+ * the one main action on a view is already filled. Colour is kept for meaning.
+ * Shape and size live here, so a screen never styles a button by hand.
+ */
+@layer theme, base, components, utilities;
+
+@layer components {
+  .atria-btn {
+    --h: 2.25rem;
+    --bg: transparent;
+    --bg-hover: var(--ink);
+    --fg-hover: var(--ink-foreground);
+    --line: color-mix(in oklab, var(--foreground) 32%, transparent);
+    --fg: var(--foreground);
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: var(--h);
+    padding-inline: 1rem;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    text-decoration: none;
+    user-select: none;
+    outline: none;
+    transition: background-color 180ms var(--ease-standard), border-color 180ms var(--ease-standard), color 180ms var(--ease-standard), transform 180ms var(--ease-standard);
+  }
+  .atria-btn > svg { width: 1rem; height: 1rem; flex-shrink: 0; pointer-events: none; }
+
+  .atria-btn[data-size="sm"] { --h: 1.75rem; gap: 0.375rem; padding-inline: 0.75rem; font-size: 0.8125rem; }
+  .atria-btn[data-size="lg"] { --h: 2.75rem; padding-inline: 1.25rem; font-size: 0.9375rem; }
+  .atria-btn[data-size="sm"] > svg { width: 0.875rem; height: 0.875rem; }
+  .atria-btn[data-icon-only] { width: var(--h); padding: 0; }
+
+  .atria-btn[data-variant="primary"] { --bg: var(--ink); --bg-hover: color-mix(in oklab, var(--ink) 84%, var(--ink-foreground)); --line: transparent; --fg: var(--ink-foreground); }
+  .atria-btn[data-variant="ghost"] { --bg-hover: color-mix(in oklab, var(--foreground) 8%, transparent); --fg-hover: var(--foreground); --line: transparent; }
+  /* On top of a creative: always white, whatever the theme */
+  .atria-btn[data-variant="media"] { --bg: #fff; --bg-hover: #1f1e1c; --fg-hover: #fff; --line: transparent; --fg: #1f1e1c; }
+
+  .atria-btn[data-tone="success"] > svg { color: var(--ok); }
+  .atria-btn[data-tone="warn"] > svg { color: var(--warn); }
+  .atria-btn[data-tone="danger"] { --fg: var(--destructive); --bg-hover: var(--destructive); --fg-hover: #fff; }
+  .atria-btn[data-tone="danger"][data-variant="primary"] { --bg: var(--destructive); --bg-hover: color-mix(in oklab, var(--destructive) 86%, #000); --fg: #fff; }
+
+  @media (hover: hover) { .atria-btn:hover { background: var(--bg-hover); border-color: transparent; color: var(--fg-hover); } .atria-btn:hover > svg { color: currentColor; } }
+  .atria-btn:active { transform: scale(0.97); }
+  .atria-btn:is([aria-pressed="true"], [aria-expanded="true"], [data-state="open"]) { background: var(--bg-hover); border-color: transparent; color: var(--fg-hover); }
+  .atria-btn:focus-visible, .atria-segment:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .atria-btn:disabled, .atria-btn[aria-disabled="true"] { pointer-events: none; opacity: 0.45; }
+  .atria-btn[data-loading] { opacity: 1; }
+  .atria-btn > .atria-spin { animation: atria-spin 750ms linear infinite; }
+  .atria-count { opacity: 0.6; font-variant-numeric: tabular-nums; }
+
+  /* Switch between views: plain words, the picked one on a pill that slides along. No frame around them. */
+  .atria-segments { display: inline-flex; max-width: 100%; align-items: center; gap: 0.125rem; }
+  .atria-segment { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; gap: 0.375rem; height: 2.25rem; padding-inline: 0.875rem; border-radius: 999px; font-family: var(--font-display); font-size: 0.875rem; font-weight: 500; line-height: 1; letter-spacing: -0.01em; white-space: nowrap; outline: none; color: var(--muted-foreground); transition: color 160ms var(--ease-standard); }
+  .atria-segment > svg { position: relative; width: 1rem; height: 1rem; }
+  .atria-segment:hover, .atria-segment[data-on] { color: var(--foreground); }
+  .atria-segment:disabled { pointer-events: none; opacity: 0.4; }
+  .atria-segment-thumb { position: absolute; inset: 0; border-radius: 999px; background: color-mix(in oklab, var(--foreground) 10%, transparent); }
+  .atria-segments[data-look="split"] { gap: 0.375rem; }
+  .atria-segments[data-look="split"] .atria-segment { border: 1px solid color-mix(in oklab, var(--foreground) 24%, transparent); color: var(--foreground); }
+  .atria-segments[data-look="split"] .atria-segment[data-on] { border-color: transparent; background: var(--ink); color: var(--ink-foreground); }
+
+  /* Floating bar for actions on a selection */
+  .atria-toolbar { display: inline-flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: #1f1e1c; color: #f9f7f4; }
+  .dark .atria-toolbar { background: #34312d; }
+  .atria-toolbar .atria-btn { --bg: transparent; --bg-hover: rgb(255 255 255 / 0.16); --fg-hover: #fff; --line: transparent; --fg: #f9f7f4; }
+}
+
+@keyframes atria-spin { to { transform: rotate(360deg); } }

@@ -1,16 +1,19 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/brand/logo";
-import { PillButton } from "@/components/ui/pill-button";
+import { Art } from "@/components/art/objects";
+import { ArrowRight } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 
 export default function NotFound() {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-6 text-center">
-      <LogoMark className="size-12 animate-enter" />
-      <h1 className="font-display display-tight animate-enter text-5xl font-semibold [animation-delay:80ms]">Nothing here.</h1>
-      <p className="animate-enter text-muted-foreground [animation-delay:140ms]">That page doesn&apos;t exist.</p>
-      <PillButton asChild className="animate-enter [animation-delay:200ms]">
+    <main className="stagger flex min-h-dvh flex-col items-start justify-center gap-6 px-6 sm:px-[12vw]">
+      <Art name="binoculars" className="size-32" />
+      <h1 className="headline text-[44px] leading-[1.02] sm:text-[72px]">
+        Nothing <em>here</em>.
+      </h1>
+      <p className="text-base text-muted-foreground">That page doesn&apos;t exist, or it moved.</p>
+      <Button asChild variant="primary" iconEnd={<ArrowRight />}>
         <Link href="/discover">Back to Discover</Link>
-      </PillButton>
+      </Button>
     </main>
   );
 }

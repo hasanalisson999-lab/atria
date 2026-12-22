@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "benchmark": "tsx src/benchmark.ts",
+    "scraper:beta": "tsx src/public-scraper-beta.ts",
+    "scraper:atria": "tsx src/atria-scraper.ts",
+    "scraper:cloud-setup": "tsx src/atria-cloud-setup.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -12,6 +15,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
+    "playwright-core": "^1.65.1",
     "tsx": "^4.23.15"
   }
 }

@@ -1,7 +1,6 @@
-import { CATEGORIES } from "@signal/shared";
+import { CATEGORIES, creatorSearchScope } from "@signal/shared";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { LabApp } from "@/components/lab/lab-app";
 import { SkeletonBlock } from "@/components/states";
@@ -10,8 +9,9 @@ import { readAllLab, readLab } from "@/lib/server/lab";
 import { feedFitFor, getMyBrand } from "@/lib/server/my-brand";
 
 export const metadata = { title: "Brand Lab" };
+export function generateStaticParams() { return [{slug:[]}, ...['scripts','chat','check','positioning','branding','ideas','inspiration','organic'].map(section=>({slug:[section]}))]; }
 
-const SECTIONS = new Set(["scripts", "check", "positioning", "branding", "ideas", "inspiration", "remix"]);
+const SECTIONS = new Set(["scripts", "chat", "check", "positioning", "branding", "ideas", "inspiration", "organic", "remix"]);
 const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
@@ -41,7 +41,6 @@ export default function LabPage({ params, searchParams }: PageProps<"/lab/[[...s
 }
 
 async function Lab({ params, searchParams }: { params: PageProps<"/lab/[[...slug]]">["params"]; searchParams: PageProps<"/lab/[[...slug]]">["searchParams"] }) {
-  await connection();
   const [{ slug = [] }, sp] = await Promise.all([params, searchParams]);
 
   // Old links: /lab?tab=ideas and /lab?remix=<adId>.
@@ -63,17 +62,18 @@ async function Lab({ params, searchParams }: { params: PageProps<"/lab/[[...slug
       </p>
     );
   const remixId = section === "remix" ? sub! : null;
-  const fit = await feedFitFor(me);
+  const fit = section === "inspiration" ? await feedFitFor(me) : null;
   const [lab, remix, competitorAds, categoryAds] = await Promise.all([
     readAllLab(),
     remixId ? readLab("remix", remixId) : Promise.resolve(null),
-    fit.brandIds.length ? getFeed({ niche: "everything", trackedOnly: true, sort: "longest", active: true, limit: 24 }) : Promise.resolve(null),
-    getFeed({ niche: me.category, sort: "longest", active: true, limit: 24, fit }),
+    fit?.brandIds.length ? getFeed({ niche: "everything", trackedOnly: true, sort: "longest", active: true, limit: 24, pageOnly: true }) : Promise.resolve(null),
+    fit ? getFeed({ niche: me.category, sort: "longest", active: true, limit: 24, fit, pageOnly: true }) : Promise.resolve(null),
   ]);
   const seen = new Set<string>();
-  const inspiration = [...(competitorAds?.ok ? competitorAds.data.ads : []), ...(categoryAds.ok ? categoryAds.data.ads : [])].filter((a) => !seen.has(a.id) && seen.add(a.id) && a.format !== "dco").slice(0, 36);
+  const inspiration = [...(competitorAds?.ok ? competitorAds.data.ads : []), ...(categoryAds?.ok ? categoryAds.data.ads : [])].filter((a) => !seen.has(a.id) && seen.add(a.id) && a.format !== "dco").slice(0, 36);
   return (
     <LabApp
+      creatorScope={creatorSearchScope(me.name, me.category)}
       brand={{ name: me.name, logo: me.logo, products: me.products, price: me.priceMin && me.priceMax ? `$${me.priceMin}–${me.priceMax}` : null, category: CATEGORIES.find((c) => c.id === me.category)?.label ?? me.category }}
       entries={lab.entries}
       profile={lab.profile}

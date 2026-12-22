@@ -69,6 +69,7 @@ const API = "https://api.parse.bot/scraper/d992d152-9f1b-493e-80a4-5aec30d9b03c"
 
 /** Parse (parse.bot) Facebook Ad Library API: ~30 ads per call, 3 credits per call, cursor pagination. 200 free credits. */
 export const parseBotProvider: MetaAdsProvider = {
+  paginated: true,
   id: "parsebot",
   label: "Parse",
   envKey: "PARSE_API_KEY",
@@ -77,14 +78,14 @@ export const parseBotProvider: MetaAdsProvider = {
   async fetchAds(apiKey: string, q: AdQuery) {
     const items: unknown[] = [];
     let units = 0;
-    let cursor = "";
-    const maxCalls = Math.min(5, Math.ceil(q.limit / 30));
+    let cursor = q.cursor ?? "";
+    const maxCalls = q.singlePage ? 1 : Math.min(5, Math.ceil(q.limit / 30));
     for (let call = 0; call < maxCalls; call++) {
       const p = new URLSearchParams({ country: q.country ?? "ALL", active_status: "active", ...(q.pageId ? { page_id: q.pageId } : { query: q.q ?? "", ad_type: "all", search_type: "keyword_unordered", media_type: "all" }) });
       if (cursor) p.set("forward_cursor", cursor);
       const res = await fetchJson<{ status?: string; data?: { ads?: ParseAd[]; page_info?: { end_cursor?: string; has_next_page?: boolean } } }>(
         `${API}/${q.pageId ? "search_page_ads" : "search_ads"}?${p}`,
-        { headers: { "X-API-Key": apiKey }, timeoutMs: 90_000 },
+        { headers: { "X-API-Key": apiKey }, timeoutMs: q.singlePage ? 60_000 : 90_000 },
       );
       units += 3;
       if (res.status && res.status !== "success") throw new HttpError(502, `parse: ${res.status}`);
@@ -92,6 +93,6 @@ export const parseBotProvider: MetaAdsProvider = {
       cursor = res.data?.page_info?.has_next_page ? (res.data.page_info.end_cursor ?? "") : "";
       if (!cursor || items.length >= q.limit) break;
     }
-    return { items: items.slice(0, q.limit), units };
+    return { items: q.singlePage ? items : items.slice(0, q.limit), units, nextCursor: cursor || null };
   },
 };

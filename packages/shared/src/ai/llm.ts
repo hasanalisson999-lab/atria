@@ -11,6 +11,15 @@ import type { Queryable } from "../db/client.ts";
  */
 
 export type Provider = "gemini" | "groq" | "openrouter";
+export type ThinkingEffort = "low" | "medium" | "high";
+
+export interface AvailableModel {
+  provider: Provider;
+  id: string;
+  label: string;
+  badge: string;
+  context: number;
+}
 
 export interface FreeModel {
   provider: Provider;
@@ -34,6 +43,8 @@ export interface LlmRequest {
   /** Optional system instruction. */
   system?: string;
   images?: LlmImage[];
+  /** Require a vision-capable model rather than silently dropping the supplied images. */
+  requireVision?: boolean;
   /** Ask for a single JSON object back. */
   json?: boolean;
   temperature?: number;
@@ -44,14 +55,22 @@ export interface LlmRequest {
   skipGemini?: boolean;
   /** Max models to try before giving up. */
   maxAttempts?: number;
+  timeoutMs?: number;
+  /** Shared wall-clock deadline across model lookup and fallback attempts. */
+  deadline?: number;
   /** Try the full Gemini Flash first (better writing; only ~20 free requests a day), then fall back as usual. */
   premium?: boolean;
+  /** Explicit model selected by the user; tried first before falling back to the free router. */
+  preferredModel?: { provider: Provider; id: string };
+  /** Thinking depth hint ("low" | "medium" | "high"). */
+  effort?: ThinkingEffort;
 }
 
 export interface LlmResult {
   text: string;
   provider: Provider;
   model: string;
+  usedVision?: boolean;
 }
 
 export class NoFreeModelError extends Error {
@@ -123,8 +142,8 @@ interface OpenRouterModel {
   architecture?: { input_modalities?: string[]; output_modalities?: string[] };
 }
 
-async function openRouterFree(): Promise<FreeModel[]> {
-  const { data } = await fetchJson<{ data: OpenRouterModel[] }>("https://openrouter.ai/api/v1/models", { timeoutMs: 20_000 });
+async function openRouterFree(timeoutMs = 20_000): Promise<FreeModel[]> {
+  const { data } = await fetchJson<{ data: OpenRouterModel[] }>("https://openrouter.ai/api/v1/models", { timeoutMs });
   return data
     .filter((m) => m.pricing?.prompt === "0" && m.pricing?.completion === "0" && (m.pricing.request ?? "0") === "0")
     .filter((m) => !(m.architecture?.output_modalities ?? ["text"]).some((o) => o !== "text"))
@@ -142,10 +161,10 @@ async function openRouterFree(): Promise<FreeModel[]> {
     });
 }
 
-async function groqModels(key: string): Promise<FreeModel[]> {
+async function groqModels(key: string, timeoutMs = 20_000): Promise<FreeModel[]> {
   const { data } = await fetchJson<{ data: { id: string; active?: boolean; context_window?: number; created?: number }[] }>("https://api.groq.com/openai/v1/models", {
     headers: { Authorization: `Bearer ${key}` },
-    timeoutMs: 20_000,
+    timeoutMs,
   });
   return data
     .filter((m) => m.active !== false && !EXCLUDE.test(m.id) && (m.context_window ?? 0) >= 8000)
@@ -161,10 +180,10 @@ async function groqModels(key: string): Promise<FreeModel[]> {
 }
 
 /** Ranked free models across Groq and OpenRouter, refreshed every 6 hours (or on demand). */
-export async function listFreeModels(keys: LlmKeys, opts: { refresh?: boolean } = {}): Promise<FreeModel[]> {
+export async function listFreeModels(keys: LlmKeys, opts: { refresh?: boolean; timeoutMs?: number } = {}): Promise<FreeModel[]> {
   const cacheKey = `${!!keys.groq}:${!!keys.openrouter}`;
   if (!opts.refresh && cache && cache.key === cacheKey && Date.now() - cache.at < TTL_MS) return cache.models;
-  const [g, o] = await Promise.allSettled([keys.groq ? groqModels(keys.groq) : Promise.resolve([]), keys.openrouter ? openRouterFree() : Promise.resolve([])]);
+  const [g, o] = await Promise.allSettled([keys.groq ? groqModels(keys.groq, opts.timeoutMs) : Promise.resolve([]), keys.openrouter ? openRouterFree(opts.timeoutMs) : Promise.resolve([])]);
   const models = [...(g.status === "fulfilled" ? g.value : []), ...(o.status === "fulfilled" ? o.value : [])].sort((a, b) => b.score - a.score);
   // Keep the stale list if both lookups failed.
   if (!models.length && cache) return cache.models;
@@ -207,7 +226,7 @@ async function callGemini(key: string, model: string, req: LlmRequest): Promise<
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
     {
       method: "POST",
-      timeoutMs: 120_000,
+      timeoutMs: req.timeoutMs ?? 120_000,
       headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
       body: JSON.stringify({
         ...(req.system ? { systemInstruction: { parts: [{ text: req.system }] } } : {}),
@@ -234,7 +253,7 @@ async function callOpenAiCompatible(base: string, key: string, model: FreeModel,
     `${base}/chat/completions`,
     {
       method: "POST",
-      timeoutMs: 90_000,
+      timeoutMs: req.timeoutMs ?? 90_000,
       headers: {
         Authorization: `Bearer ${key}`,
         "Content-Type": "application/json",
@@ -262,25 +281,98 @@ function isSkippable(e: unknown): boolean {
   return e instanceof Error && /timeout|aborted|fetch failed|JSON/i.test(e.message);
 }
 
+/** Human-friendly display label for a provider model ID. */
+function prettyModelName(id: string): string {
+  const base = id.replace(/:free$/i, "").split("/").pop() ?? id;
+  return base
+    .replace(/-/g, " ")
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase())
+    .replace(/\bGpt\b/g, "GPT")
+    .replace(/\bOss\b/g, "OSS")
+    .replace(/\bVl\b/g, "VL")
+    .replace(/\bR1\b/g, "R1")
+    .replace(/\bV3\b/g, "V3");
+}
+
+/** Live list of selectable models across all configured providers (Gemini, Groq, OpenRouter). */
+export async function listAvailableModels(keys: LlmKeys, opts: { timeoutMs?: number } = {}): Promise<AvailableModel[]> {
+  const out: AvailableModel[] = [];
+  if (keys.gemini) {
+    out.push(
+      { provider: "gemini", id: GEMINI_PREMIUM_MODEL, label: "Gemini 3.5 Flash", badge: "Gemini", context: 1_000_000 },
+      { provider: "gemini", id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite", badge: "Gemini", context: 1_000_000 },
+      { provider: "gemini", id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash Lite", badge: "Gemini", context: 1_000_000 },
+    );
+  }
+  const ranked = await listFreeModels(keys, { timeoutMs: opts.timeoutMs ?? 8_000 }).catch(() => [] as FreeModel[]);
+  const groqTop = ranked.filter((m) => m.provider === "groq").slice(0, 6);
+  const orTop = ranked.filter((m) => m.provider === "openrouter").slice(0, 6);
+  for (const m of [...groqTop, ...orTop]) {
+    out.push({
+      provider: m.provider,
+      id: m.id,
+      label: prettyModelName(m.id),
+      badge: m.provider === "groq" ? "Groq" : "OpenRouter",
+      context: m.context,
+    });
+  }
+  return out;
+}
+
 /**
- * Generate text with the best available free model. Tries Gemini first (unless skipped),
- * then ranked Groq/OpenRouter models; vision requests prefer vision-capable models.
+ * Generate text with the best available free model. Tries an explicitly chosen preferredModel first,
+ * then Gemini (unless skipped), then ranked Groq/OpenRouter models.
  */
 export async function generate(keys: LlmKeys, db: Queryable, req: LlmRequest): Promise<LlmResult> {
   const errors: string[] = [];
   const maxAttempts = req.maxAttempts ?? 6;
   let attempts = 0;
+  const remaining = () => Math.max(0, (req.deadline ?? Number.POSITIVE_INFINITY) - Date.now());
+  const bounded = () => ({ ...req, timeoutMs: Math.max(1, Math.min(req.timeoutMs ?? 90_000, remaining())) });
+  if (remaining() <= 0) throw new NoFreeModelError("request deadline reached");
+
+  // 0. If the user explicitly selected a model, try it first!
+  if (req.preferredModel && attempts < maxAttempts && remaining() > 0) {
+    const pm = req.preferredModel;
+    if (pm.provider === "gemini" && keys.gemini) {
+      attempts++;
+      try {
+        const r = await callGemini(keys.gemini, pm.id, bounded());
+        if (!r.text.trim()) throw new HttpError(502, "empty completion");
+        await log(db, "gemini", req.operation, pm.id, r.tokens);
+        return { text: r.text, provider: "gemini", model: pm.id, usedVision: !!req.images?.length };
+      } catch (e) {
+        errors.push(`gemini/${pm.id}: ${e instanceof HttpError ? e.status : "error"}`);
+        if (!isSkippable(e)) throw e;
+      }
+    } else if ((pm.provider === "groq" && keys.groq) || (pm.provider === "openrouter" && keys.openrouter)) {
+      attempts++;
+      try {
+        const fakeModel: FreeModel = { provider: pm.provider, id: pm.id, vision: true, video: false, context: 32_000, score: 100 };
+        const r =
+          pm.provider === "groq"
+            ? await callOpenAiCompatible("https://api.groq.com/openai/v1", keys.groq!, fakeModel, bounded())
+            : await callOpenAiCompatible("https://openrouter.ai/api/v1", keys.openrouter!, fakeModel, bounded());
+        await log(db, pm.provider, req.operation, pm.id, r.tokens);
+        return { text: r.text, provider: pm.provider, model: pm.id, usedVision: !!req.images?.length };
+      } catch (e) {
+        errors.push(`${pm.provider}/${pm.id}: ${e instanceof HttpError ? e.status : "error"}`);
+        if (!isSkippable(e)) throw e;
+      }
+    }
+  }
 
   if (keys.gemini && !req.skipGemini) {
     const used = await geminiUsed(db);
     for (const model of req.premium ? [GEMINI_PREMIUM_MODEL, ...GEMINI_TEXT_MODELS] : GEMINI_TEXT_MODELS) {
+      if (attempts >= maxAttempts || remaining() <= 0) break;
       if ((used.get(model) ?? 0) >= (model === GEMINI_PREMIUM_MODEL ? GEMINI_PREMIUM_RPD : GEMINI_RPD)) continue;
       attempts++;
       try {
-        const r = await callGemini(keys.gemini, model, req);
+        const r = await callGemini(keys.gemini, model, bounded());
         if (!r.text.trim()) throw new HttpError(502, "empty completion");
         await log(db, "gemini", req.operation, model, r.tokens);
-        return { text: r.text, provider: "gemini", model };
+        return { text: r.text, provider: "gemini", model, usedVision: !!req.images?.length };
       } catch (e) {
         errors.push(`gemini/${model}: ${e instanceof HttpError ? e.status : "error"}`);
         if (!isSkippable(e)) throw e;
@@ -288,34 +380,31 @@ export async function generate(keys: LlmKeys, db: Queryable, req: LlmRequest): P
     }
   }
 
-  const ranked = await listFreeModels(keys);
+  if (remaining() <= 0 || attempts >= maxAttempts) throw new NoFreeModelError(errors.slice(0, 4).join(", ") || "request deadline reached");
+  const ranked = await listFreeModels(keys, { timeoutMs: Math.min(20_000, remaining()) });
   const wantsVision = !!req.images?.length;
   // Vision requests: vision models first, then text models (they still get the copy).
-  const ordered = wantsVision ? [...ranked.filter((m) => m.vision), ...ranked.filter((m) => !m.vision)] : ranked;
+  const ordered = wantsVision ? [...ranked.filter((m) => m.vision), ...(req.requireVision ? [] : ranked.filter((m) => !m.vision))] : ranked;
   // Interleave providers so one provider's outage doesn't burn every attempt.
   const groq = ordered.filter((m) => m.provider === "groq");
   const or = ordered.filter((m) => m.provider === "openrouter");
   const queue: FreeModel[] = [];
   for (let i = 0; i < Math.max(groq.length, or.length); i++) {
-    if (wantsVision) {
-      if (or[i]) queue.push(or[i]!);
-      if (groq[i]) queue.push(groq[i]!);
-    } else {
-      if (groq[i]) queue.push(groq[i]!);
-      if (or[i]) queue.push(or[i]!);
-    }
+    // Groq's LPU returns in ~0.8s (including Llama 4 vision); always try Groq first before slower OpenRouter free queues.
+    if (groq[i]) queue.push(groq[i]!);
+    if (or[i]) queue.push(or[i]!);
   }
 
   for (const model of queue) {
-    if (attempts >= maxAttempts) break;
+    if (attempts >= maxAttempts || remaining() <= 0) break;
     attempts++;
     try {
       const r =
         model.provider === "groq"
-          ? await callOpenAiCompatible("https://api.groq.com/openai/v1", keys.groq!, model, req)
-          : await callOpenAiCompatible("https://openrouter.ai/api/v1", keys.openrouter!, model, req);
+          ? await callOpenAiCompatible("https://api.groq.com/openai/v1", keys.groq!, model, bounded())
+          : await callOpenAiCompatible("https://openrouter.ai/api/v1", keys.openrouter!, model, bounded());
       await log(db, model.provider, req.operation, model.id, r.tokens);
-      return { text: r.text, provider: model.provider, model: model.id };
+      return { text: r.text, provider: model.provider, model: model.id, usedVision: model.vision && !!req.images?.length };
     } catch (e) {
       errors.push(`${model.provider}/${model.id}: ${e instanceof HttpError ? e.status : "error"}`);
       if (!isSkippable(e)) throw e;

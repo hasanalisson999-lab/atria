@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, ShieldCheck, Sparkles } from "lucide-react";
+import { Check, Copy, ShieldCheck, Sparkles } from "@/components/icons";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { detectFields, groupHits, textFields, type FieldHit } from "@/lib/slop";
@@ -10,7 +10,7 @@ export const EASE = [0.22, 1, 0.36, 1] as const;
 export const arr = <T,>(v: T[] | undefined | null) => (Array.isArray(v) ? v : []);
 /** "Beat 2: Cut to the gym" → "Cut to the gym" (the number is already shown). */
 export const beat = (b: string) => b.replace(/^\s*(beat|scene|shot)\s*\d+\s*[:.\-–]\s*/i, "");
-export const card = "rounded-2xl border bg-card shadow-[var(--shadow-card)]";
+export const card = "border bg-card";
 
 export const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -37,10 +37,11 @@ export function CopyBtn({ text, className, label }: { text: string; className?: 
   return (
     <button
       type="button"
+      data-variant={label ? "outline" : "ghost"}
+      data-icon-only={label ? undefined : true}
       onClick={() => copy(text)}
       className={cn(
-        "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground",
-        label ? "px-2.5 text-xs font-medium" : "w-8",
+        "atria-btn",
         className,
       )}
       aria-label={label ?? "Copy"}
@@ -74,8 +75,8 @@ export function SectionTitle({ children, hint, action }: { children: ReactNode; 
   return (
     <div className="flex flex-wrap items-end justify-between gap-2">
       <div className="flex flex-col gap-0.5">
-        <h2 className="text-lg font-semibold tracking-[-0.02em]">{children}</h2>
-        {hint && <p className="text-[0.8rem] text-muted-foreground">{hint}</p>}
+        <h2 className="font-display text-lg font-semibold tracking-[-0.02em]">{children}</h2>
+        {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}
       </div>
       {action}
     </div>
@@ -123,7 +124,7 @@ export function HumanBadge({ hits, fixed, className }: { hits: FieldHit[]; fixed
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn(
-          "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors",
+          "inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
           clean ? "bg-ok-soft text-ok" : high ? "bg-warn-soft text-warn" : "bg-secondary text-muted-foreground",
         )}
       >
@@ -137,7 +138,7 @@ export function HumanBadge({ hits, fixed, className }: { hits: FieldHit[]; fixed
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -4, scale: 0.98 }}
             transition={{ duration: 0.16, ease: EASE }}
-            className="absolute top-9 right-0 z-30 w-80 origin-top-right rounded-2xl border bg-popover p-4 text-sm shadow-[var(--shadow-lift)]"
+            className="absolute top-9 left-0 z-30 w-80 origin-top-left rounded-2xl border bg-popover p-4 text-sm shadow-[var(--shadow-lift)]"
           >
             <p className="font-semibold">Human check</p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
@@ -149,7 +150,7 @@ export function HumanBadge({ hits, fixed, className }: { hits: FieldHit[]; fixed
                 <Check className="size-3.5" /> No AI patterns found
               </p>
             ) : (
-              <ul className="mt-3 flex max-h-64 flex-col gap-2.5 overflow-y-auto">
+              <ul className="mt-3 flex max-h-64 flex-col gap-3 overflow-y-auto">
                 {groups.map((g) => (
                   <li key={g.id} className="flex flex-col gap-0.5">
                     <span className="text-xs font-semibold">
@@ -174,7 +175,7 @@ export function Chip({ children, tone = "muted", className }: { children: ReactN
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-[0.72rem] font-medium whitespace-nowrap",
+        "inline-flex h-7 items-center gap-1 rounded-full px-3 text-xs font-medium whitespace-nowrap",
         tone === "ink" && "bg-foreground text-background",
         tone === "muted" && "bg-secondary text-secondary-foreground",
         tone === "pink" && "bg-pink-soft text-pink-ink",

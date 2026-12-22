@@ -22,13 +22,13 @@ function Inline({ text: raw, cites, onCite }: { text: string; cites: Map<string,
               key={i}
               onClick={() => onCite(c)}
               title={`${c.brand} · ${c.headline ?? ""}`}
-              className="mx-0.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-full bg-pink-soft py-0.5 pr-2 pl-0.5 align-middle text-[0.7rem] font-medium text-pink-ink transition-colors hover:bg-pink hover:text-[#0a0a0b]"
+              className="mx-0.5 inline-flex translate-y-[-1px] items-center gap-1 rounded-md bg-pink-soft py-0.5 pr-2 pl-0.5 align-middle text-xs font-medium text-pink-ink transition-colors hover:bg-pink hover:text-white"
             >
               {c.thumbnail_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={c.thumbnail_url} alt="" referrerPolicy="no-referrer" className="size-4 rounded-full object-cover" />
               ) : (
-                <span className="size-4 rounded-full bg-pink" />
+                <span className="size-4 rounded-md bg-pink" />
               )}
               {c.brand}
             </button>
@@ -47,13 +47,13 @@ export function Answer({ text, citations, compact }: { text: string; citations: 
   const onCite = (c: Citation) => panel.open(c.id, citations.map((x) => ({ id: x.id, thumbnail_url: x.thumbnail_url })));
   const lines = text.split("\n");
   return (
-    <div className={cn("flex flex-col gap-2 leading-relaxed", compact ? "text-sm" : "text-[0.94rem]")}>
+    <div className={cn("flex flex-col gap-2 leading-relaxed", compact ? "text-sm" : "text-base")}>
       {lines.map((l, i) => {
         const t = l.trim();
         if (!t || /^-{3,}$/.test(t)) return <div key={i} className="h-1" />;
         if (/^#{1,4}\s/.test(t))
           return (
-            <h3 key={i} className={cn("mt-2 font-display font-semibold tracking-[-0.02em]", compact ? "text-base" : "text-lg")}>
+            <h3 key={i} className={cn("mt-2 font-display font-medium tracking-[-0.02em]", compact ? "text-base" : "text-lg")}>
               <Inline text={t.replace(/^#+\s/, "")} cites={cites} onCite={onCite} />
             </h3>
           );
@@ -61,7 +61,7 @@ export function Answer({ text, citations, compact }: { text: string; citations: 
         if (num)
           return (
             <div key={i} className="flex gap-3">
-              <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-ink font-mono text-[0.68rem] text-ink-foreground">{num[1]}</span>
+              <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-md bg-ink tabular-nums text-[11px] text-ink-foreground">{num[1]}</span>
               <p className="flex-1">
                 <Inline text={num[2]!} cites={cites} onCite={onCite} />
               </p>
@@ -69,7 +69,7 @@ export function Answer({ text, citations, compact }: { text: string; citations: 
           );
         if (/^[-*•]\s/.test(t))
           return (
-            <div key={i} className="flex gap-2.5 pl-1">
+            <div key={i} className="flex gap-3 pl-1">
               <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-pink" />
               <p className="flex-1">
                 <Inline text={t.replace(/^[-*•]\s/, "")} cites={cites} onCite={onCite} />

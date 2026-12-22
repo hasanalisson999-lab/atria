@@ -28,7 +28,8 @@ export interface NormalizeContext {
 
 export function normalizeAdLibraryItem(raw: unknown, ctx: NormalizeContext): NormalizedAd | null {
   if (!isObj(raw)) return null;
-  const id = str(pick(raw, "ad_archive_id", "adArchiveID", "adArchiveId", "id"));
+  const libraryId = raw.adspo_creative_id ? str(raw.library_ad_id) : null;
+  const id = libraryId && /^\d+$/.test(libraryId) ? libraryId : str(pick(raw, "ad_archive_id", "adArchiveID", "adArchiveId", "id"));
   if (!id || !/^\d+$/.test(id)) return null;
   // automly "clean" output is flat: no snapshot, has bodyText/imageUrls.
   return isObj(raw.snapshot) ? fromRawShape(id, raw, ctx) : fromFlatShape(id, raw, ctx);
@@ -66,9 +67,15 @@ function countriesOf(raw: Record<string, unknown>, ctx: NormalizeContext): strin
 function finish(partial: Omit<NormalizedAd, "creativeHash" | "landingDomain"> & { captionDomain?: unknown }): NormalizedAd {
   const { captionDomain, ...ad } = partial;
   const landingDomain = domainOf(ad.landingUrl, captionDomain);
-  const creativeHash = ad.collationId
-    ? `col:${ad.collationId}`
-    : `txt:${textHash([ad.brand?.platformPageId, ad.bodyText, ad.headline, ad.cta, landingDomain])}`;
+  const adspoCreativeId = isObj(ad.raw) ? str(ad.raw.adspo_creative_id) : null;
+  const primaryMediaPath = ad.media[0]?.url ? ad.media[0].url.split("?")[0] : null;
+  const creativeHash = adspoCreativeId
+    ? `adspo:${adspoCreativeId}`
+    : ad.collationId
+      ? `col:${ad.collationId}`
+      : primaryMediaPath
+        ? `media:${textHash([ad.brand?.platformPageId, ad.media[0]!.type, primaryMediaPath])}`
+        : `txt:${textHash([ad.brand?.platformPageId, ad.bodyText, ad.headline, ad.cta, landingDomain])}`;
   return { ...ad, landingDomain, creativeHash };
 }
 

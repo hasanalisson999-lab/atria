@@ -10,9 +10,11 @@ if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: { staleTimes: { dynamic: 0, static: 30 } },
   transpilePackages: ["@signal/shared"],
   devIndicators: { position: "bottom-right" },
   serverExternalPackages: ["postgres", "sharp"],
+  outputFileTracingRoot: resolve(process.cwd(), "../.."),
   turbopack: {
     root: resolve(process.cwd(), "../.."),
     rules: {

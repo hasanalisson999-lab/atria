@@ -6,6 +6,7 @@
 
 /* ------------------------------------------------------------------ tokens */
 @theme inline {
+  --color-shell: var(--shell);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-surface: var(--surface);
@@ -46,18 +47,32 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
-  /* Fonts come from the active interface style (ui-themes.css). */
+  /* One family. Sizes in use: 11, 12, 13, 14, 16, 20, 28, 32. */
   --font-sans: var(--ui-font-sans);
-  --font-display: var(--ui-font-display);
-  --font-mono: var(--ui-font-mono);
+  --font-display: var(--font-grotesk), var(--ui-font-sans);
+  --font-hand: var(--font-caveat), cursive;
   --font-heading: var(--font-display);
+  --font-mono: var(--ui-font-mono);
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: 1.75rem;
+  --text-3xl: 1.75rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl: 2rem;
+  --text-4xl--line-height: 2.5rem;
 
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
+  /* Square, everywhere. Only avatars, dots and round arrows use rounded-full. */
+  --radius-xs: 0px;
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+  --radius-3xl: 0px;
+  --radius-4xl: 0px;
 
   --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
@@ -69,102 +84,127 @@
   --animate-live: live 1.8s var(--ease-standard) infinite;
 }
 
-:root,
-[data-ui="atria"] {
-  /* Interface style: Atria (default). Other styles override these in ui-themes.css. */
+:root {
+  color-scheme: light;
   --ui-font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --ui-font-display: var(--font-archivo), var(--font-inter), ui-sans-serif, sans-serif;
   --ui-font-mono: var(--font-jetbrains), ui-monospace, monospace;
-  --ui-display-stretch: 125%;
-  --ui-display-wdth: 125;
-  --radius: 0.75rem;
+  --radius: 0px;
 
-  --background: #ffffff;
-  --foreground: #0a0a0b;
-  --surface: #f7f7f8;
-  --surface-2: #f0f0f2;
-  --card: #ffffff;
-  --card-foreground: #0a0a0b;
-  --popover: #ffffff;
-  --popover-foreground: #0a0a0b;
-  --primary: #0a0a0b;
-  --primary-foreground: #ffffff;
-  --secondary: #f2f2f4;
-  --secondary-foreground: #0a0a0b;
-  --muted: #f2f2f4;
-  --muted-foreground: #6b6b76;
-  --accent: #f4f4f6;
-  --accent-foreground: #0a0a0b;
-  --destructive: #e5484d;
-  --border: #ebebef;
-  --input: #e4e4e9;
-  --ring: #f772ff;
+  /* Layout: below lg there is a slim bar with the menu; from lg on there is only the sidebar, so sticky rows start at 0. */
+  --bar-h: 3.5rem;
+  --sidebar-w: 0px;
+  --sticky-top: var(--bar-h);
 
-  --pink: #f772ff;
-  --pink-soft: #fdeaff;
-  --pink-ink: #8a1a96;
-  --lime: #d4f88a;
-  --lime-ink: #2c5207;
-  --ink: #0a0a0b;
-  --ink-foreground: #ffffff;
-  --warn: #b25e09;
-  --warn-soft: #fff3e0;
-  --ok: #18794e;
-  --ok-soft: #e7f8ee;
-  --skeleton: #ececf0;
-  --skeleton-hi: #f8f8fa;
+  --shell: #f2efeb;
+  --background: #f2efeb;
+  --foreground: #1f1e1c;
+  --surface: #e9e5df;
+  --surface-2: #ddd7cf;
+  --card: #f9f7f4;
+  --card-foreground: #1f1e1c;
+  --popover: #f9f7f4;
+  --popover-foreground: #1f1e1c;
+  --ink: #1f1e1c;
+  --ink-foreground: #f9f7f4;
+  --primary: #1f1e1c;
+  --primary-foreground: #f9f7f4;
+  --secondary: #e9e5df;
+  --secondary-foreground: #1f1e1c;
+  --muted: #e9e5df;
+  --muted-foreground: #6b665f;
+  --accent: #e9e5df;
+  --accent-foreground: #1f1e1c;
+  --destructive: #c03e1e;
+  --border: #c4beb5;
+  --input: #a8a198;
 
-  --chart-1: #f772ff;
-  --chart-2: #8b5cf6;
-  --chart-3: #22c55e;
-  --chart-4: #f59e0b;
-  --chart-5: #0ea5e9;
+  /* The accent slot follows the colour picked in Settings. */
+  --brand-accent: #3c84cd;
+  --pink: var(--brand-accent);
+  --pink-soft: color-mix(in oklab, var(--brand-accent) 14%, #f9f7f4);
+  --pink-ink: color-mix(in oklab, var(--brand-accent) 72%, #1f1e1c);
+  --ring: var(--foreground);
 
-  --shadow-card: 0 1px 2px rgb(10 10 11 / 0.04), 0 1px 1px rgb(10 10 11 / 0.03);
-  --shadow-lift: 0 12px 32px -12px rgb(10 10 11 / 0.18), 0 2px 6px rgb(10 10 11 / 0.05);
-  --glow-pink: 0 0 0 1px rgb(247 114 255 / 0.35), 0 12px 36px -12px rgb(247 114 255 / 0.55);
+  /* Green means live, nothing else. */
+  --lime: #cfe6d6;
+  --lime-ink: #1b6239;
+  --ok: #1f7243;
+  --ok-soft: #d9ebdf;
+  --warn: #93610a;
+  --warn-soft: #fbe9c0;
+  --skeleton: #e7e2db;
+  --skeleton-hi: #f1ede8;
+
+  --chart-1: var(--brand-accent);
+  --chart-2: #e584b4;
+  --chart-3: #2f9259;
+  --chart-4: #f2be45;
+  --chart-5: #e0603c;
+
+  --shadow-card: none;
+  --shadow-pop: 0 24px 48px -24px rgb(31 30 28 / 0.35);
+  --shadow-lift: none;
+  --glow-pink: 0 0 0 1px color-mix(in oklab, var(--brand-accent) 35%, transparent);
+  --c-pink: #e584b4;
+  --c-yellow: #f2be45;
+  --c-red: #e0603c;
+  --c-blue: #4a90d6;
+  --c-green: #52ab78;
+  --c-stone: #d6cec5;
 }
 
-.dark,
-.dark [data-ui="atria"] {
-  --background: #000000;
-  --foreground: #f4f4f6;
-  --surface: #070708;
-  --surface-2: #0d0d0f;
-  --card: #0a0a0b;
-  --card-foreground: #f4f4f6;
-  --popover: #101012;
-  --popover-foreground: #f4f4f6;
-  --primary: #f4f4f6;
-  --primary-foreground: #000000;
-  --secondary: #141416;
-  --secondary-foreground: #f4f4f6;
-  --muted: #141416;
-  --muted-foreground: #9a9aa6;
-  --accent: #17171a;
-  --accent-foreground: #f4f4f6;
-  --destructive: #ff6369;
-  --border: #1d1d21;
-  --input: #25252a;
-  --ring: #f772ff;
+@media (min-width: 1024px) {
+  :root {
+    --bar-h: 0px;
+    --sidebar-w: 15rem;
+  }
+  :root[data-sidebar="collapsed"] {
+    --sidebar-w: 4.5rem;
+  }
+}
 
-  --pink: #f772ff;
-  --pink-soft: rgb(247 114 255 / 0.12);
-  --pink-ink: #f9a8ff;
-  --lime: #d4f88a;
-  --lime-ink: #1f3b04;
-  --ink: #f4f4f6;
-  --ink-foreground: #000000;
-  --warn: #ffb547;
-  --warn-soft: rgb(255 181 71 / 0.12);
+.dark {
+  color-scheme: dark;
+  --shell: #1a1917;
+  --background: #1a1917;
+  --foreground: #f2efeb;
+  --surface: #262421;
+  --surface-2: #34312d;
+  --card: #22201d;
+  --card-foreground: #f2efeb;
+  --popover: #262421;
+  --popover-foreground: #f2efeb;
+  --ink: #f2efeb;
+  --ink-foreground: #1f1e1c;
+  --primary: #f2efeb;
+  --primary-foreground: #1f1e1c;
+  --secondary: #2e2b27;
+  --secondary-foreground: #eef0f3;
+  --muted: #2a2824;
+  --muted-foreground: #a39d94;
+  --accent: #2e2b27;
+  --accent-foreground: #eef0f3;
+  --destructive: #ff6b70;
+  --border: #45413b;
+  --input: #5a554d;
+
+  --pink: color-mix(in oklab, var(--brand-accent) 72%, #ffffff);
+  --pink-soft: color-mix(in oklab, var(--brand-accent) 24%, #1a1917);
+  --pink-ink: color-mix(in oklab, var(--brand-accent) 48%, #ffffff);
+  --ring: var(--foreground);
+
+  --lime: rgb(76 195 138 / 0.14);
+  --lime-ink: #4cc38a;
   --ok: #4cc38a;
-  --ok-soft: rgb(76 195 138 / 0.12);
-  --skeleton: #121214;
-  --skeleton-hi: #1d1d21;
+  --ok-soft: rgb(76 195 138 / 0.14);
+  --warn: #ffb547;
+  --warn-soft: rgb(255 181 71 / 0.14);
+  --skeleton: #262421;
+  --skeleton-hi: #34312d;
 
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
-  --shadow-lift: 0 16px 40px -16px rgb(0 0 0 / 0.8), 0 0 0 1px rgb(255 255 255 / 0.04);
-  --glow-pink: 0 0 0 1px rgb(247 114 255 / 0.45), 0 16px 44px -14px rgb(247 114 255 / 0.45);
+  --shadow-card: none;
+  --shadow-pop: 0 24px 48px -20px rgb(0 0 0 / 0.8);
+  --shadow-lift: none;
 }
 
 /* ------------------------------------------------------------------ base */
@@ -176,37 +216,127 @@
     @apply font-sans;
     -webkit-tap-highlight-color: transparent;
     text-rendering: optimizeLegibility;
+    overflow-x: clip;
   }
   body {
     @apply bg-background text-foreground antialiased;
-    font-feature-settings: "cv11", "ss01";
+    font-feature-settings: "cv11", "ss03";
+    overflow-x: clip;
   }
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
   ::selection {
-    background: var(--pink);
-    color: #0a0a0b;
+    background: color-mix(in oklab, var(--brand-accent) 24%, transparent);
   }
 }
 
 /* ------------------------------------------------------------------ type */
-@utility font-display {
-  font-family: var(--font-display);
-  font-stretch: var(--ui-display-stretch);
-  font-variation-settings: "wdth" var(--ui-display-wdth);
-}
 @utility display-tight {
-  letter-spacing: -0.045em;
-  line-height: 0.98;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+/* The big line that opens a section. */
+@utility headline {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  text-transform: uppercase;
+  text-wrap: balance;
+  & em {
+    display: inline-block;
+    font-style: normal;
+    transform: skewX(-10deg);
+  }
+}
+/* A small capital label: section names, table heads, metadata. */
+@utility caps {
+  font-family: var(--font-display);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 @utility eyebrow {
-  font-family: var(--font-mono);
+  font-family: var(--font-display);
   font-size: 0.6875rem;
-  letter-spacing: 0.08em;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--muted-foreground);
+}
+/* A solid block in one of the six palette colours; ink on top in both themes. */
+[data-tone="pink"] { --tone: var(--c-pink); }
+[data-tone="yellow"] { --tone: var(--c-yellow); }
+[data-tone="red"] { --tone: var(--c-red); }
+[data-tone="blue"] { --tone: var(--c-blue); }
+[data-tone="green"] { --tone: var(--c-green); }
+[data-tone="stone"] { --tone: var(--c-stone); }
+@utility tone-fill {
+  --foreground: #1f1e1c;
+  --muted-foreground: rgb(31 30 28 / 0.72);
+  --border: rgb(31 30 28 / 0.28);
+  background: var(--tone);
+  color: #1f1e1c;
+}
+/* The big number on a KPI. */
+@utility figure-lg {
+  font-size: 2rem;
+  line-height: 2.5rem;
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+/* The white card used everywhere. */
+@utility panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+/* A soft colour in the top-right corner. Set --glow on the element. */
+@utility corner-glow {
+  background-image: radial-gradient(75% 95% at 100% 0%, color-mix(in oklab, var(--glow, var(--pink)) 30%, transparent) 0%, color-mix(in oklab, var(--glow, var(--pink)) 10%, transparent) 45%, transparent 75%);
+}
+
+/* ------------------------------------------------------------------ icons */
+/* One stroke for every glyph; small sizes get a touch more so they stay crisp. */
+.lucide {
+  stroke-width: 2;
+}
+.lucide:is(.size-2\.5, .size-3, .size-3\.5) {
+  stroke-width: 2.25;
+}
+
+/* ------------------------------------------------------------------ ticks */
+/* Progress and share, drawn as a row of ticks. Set --v (0–1) and, if needed, --tick-color. */
+@property --v {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@utility ticks {
+  --tick: 6px;
+  position: relative;
+  display: block;
+  height: 1.25rem;
+  background: var(--surface-2);
+  mask: repeating-linear-gradient(to right, #000 0 calc(var(--tick) - 2px), transparent calc(var(--tick) - 2px) var(--tick));
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--tick-color, var(--pink));
+    transform-origin: left;
+    transform: scaleX(var(--v));
+    animation: ticks-in 900ms var(--ease-out-quart) both;
+  }
+}
+@keyframes ticks-in {
+  from {
+    transform: scaleX(0);
+  }
 }
 
 /* ------------------------------------------------------------------ motion */
@@ -309,22 +439,12 @@
     box-shadow 260ms var(--ease-out-quart),
     border-color 200ms var(--ease-standard);
   &:hover {
-    transform: translate3d(0, -2px, 0);
-    box-shadow: var(--shadow-lift);
-    border-color: color-mix(in oklab, var(--foreground) 14%, var(--border));
+    border-color: color-mix(in oklab, var(--foreground) 18%, var(--border));
   }
 }
 
-/* Pink gradient wash (Atria-style highlighted card). */
 @utility wash-pink {
-  background:
-    radial-gradient(120% 120% at 100% 0%, color-mix(in oklab, var(--pink) 22%, transparent) 0%, transparent 55%),
-    linear-gradient(180deg, var(--pink-soft), var(--card) 85%);
-}
-
-@utility dot-grid {
-  background-image: radial-gradient(color-mix(in oklab, var(--foreground) 9%, transparent) 1px, transparent 1px);
-  background-size: 18px 18px;
+  background: var(--pink-soft);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -360,7 +480,7 @@
   height: 12px;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 0 0 3px rgb(247 114 255 / 0.55);
+  box-shadow: 0 0 0 3px rgb(255 255 255 / 0.3);
 }
 .volume-slider::-moz-range-thumb {
   width: 12px;
@@ -400,4 +520,30 @@
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--foreground) 22%, transparent) transparent;
   }
+}
+
+/* Fast entrances and a creative stage sized from the actual media dimensions. */
+/* Fills backwards only, so no transform is left behind to trap sticky or fixed children. */
+.ui-page-transition>* {animation:atria-arrive 380ms var(--ease-out-quart) backwards;}
+.ui-page-transition>*:nth-child(2){animation-delay:50ms}
+.ui-page-transition>*:nth-child(n+3){animation-delay:100ms}
+@keyframes atria-arrive {from{opacity:0;transform:translateY(8px);}}
+.ui-brand-card {content-visibility:auto;contain-intrinsic-size:auto 390px;}
+.ui-main>* {min-width:0;}
+.ui-ad-stage {aspect-ratio:var(--creative-ratio,.8);}
+@media(min-width:1024px){
+  .ui-ad-dialog{--ad-dialog-height:min(900px,90dvh,calc((min(1280px,94vw) - 422px)/var(--creative-ratio,.8) + var(--dialog-chrome-height,83px)));height:var(--ad-dialog-height);}
+  .ui-ad-stage{aspect-ratio:auto;}
+  .ui-detail-grid{grid-template-columns:minmax(0,calc((var(--ad-dialog-height) - var(--dialog-chrome-height,83px))*var(--creative-ratio,.8))) minmax(0,1fr);}
+}
+
+/* Compact table & list density mode controlled from Settings -> Appearance -> Tables view */
+[data-density="compact"] table th,
+[data-density="compact"] table td {
+  padding-top: 0.45rem !important;
+  padding-bottom: 0.45rem !important;
+}
+[data-density="compact"] .atria-density-row {
+  padding-top: 0.55rem !important;
+  padding-bottom: 0.55rem !important;
 }

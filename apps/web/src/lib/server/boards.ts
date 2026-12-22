@@ -1,4 +1,5 @@
 import "server-only";
+import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { getSql, isUnavailable, query, type Result } from "./db";
 
 export interface BoardSummary {
@@ -14,13 +15,27 @@ export interface BoardSummary {
   analyzed: number;
 }
 
-export function getBoards(): Promise<Result<BoardSummary[]>> {
+export async function getBoards(): Promise<Result<BoardSummary[]>> {
+  "use cache: remote";
+  cacheTag("boards", "ad-library");
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   return query(
     (sql) => sql<BoardSummary[]>`
       select bo.id, bo.name, bo.description, bo.color, bo.updated_at,
              count(bi.ad_id)::int as items,
              count(distinct a.brand_id)::int as brands,
-             coalesce((array_agg(a.thumbnail_url order by bi.added_at desc) filter (where a.thumbnail_url is not null))[1:4], '{}') as covers,
+             coalesce((array_agg(
+               coalesce(
+                 (select '/api/ads/' || m.ad_id || '/media/' || m.position || case when m.thumbnail_r2_key is not null then '?poster=1' else '' end
+                  from public.ad_media m where m.ad_id = a.id and (m.thumbnail_r2_key is not null or (m.type = 'image' and m.r2_key is not null))
+                  order by m.position limit 1),
+                 case when nullif(a.thumbnail_url, '') is not null and coalesce(lower(substring(a.thumbnail_url from '(?i)[?&]oe=([0-9a-f]{8})(?:&|$)')), 'ffffffff') > to_hex(extract(epoch from now())::bigint) then a.thumbnail_url end
+               )
+               order by bi.added_at desc
+             ) filter (where
+               (nullif(a.thumbnail_url, '') is not null and coalesce(lower(substring(a.thumbnail_url from '(?i)[?&]oe=([0-9a-f]{8})(?:&|$)')), 'ffffffff') > to_hex(extract(epoch from now())::bigint))
+               or exists (select 1 from public.ad_media m where m.ad_id = a.id and (m.thumbnail_r2_key is not null or (m.type = 'image' and m.r2_key is not null)))
+             ))[1:4], '{}') as covers,
              coalesce((array_agg(distinct br.logo_url) filter (where br.logo_url is not null))[1:4], '{}') as logos,
              count(distinct x.ad_id)::int as analyzed
       from public.boards bo
@@ -51,7 +66,10 @@ export interface BoardDetail {
   };
 }
 
-export function getBoard(id: string): Promise<Result<BoardDetail | null>> {
+export async function getBoard(id: string): Promise<Result<BoardDetail | null>> {
+  "use cache: remote";
+  cacheTag("boards", "ad-library");
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   return query(async (sql) => {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
     const [raw] = await sql<{ id: string; name: string; description: string | null; color: string; updated_at: string; ai_brief: string | null }[]>`
@@ -109,7 +127,10 @@ function sqlOrThrow() {
 }
 
 /** Ad ids saved most recently across every board (newest first, each ad once). */
-export function getRecentSaves(limit = 24): Promise<Result<{ ad_id: string; board_id: string; board: string; color: string }[]>> {
+export async function getRecentSaves(limit = 24): Promise<Result<{ ad_id: string; board_id: string; board: string; color: string }[]>> {
+  "use cache: remote";
+  cacheTag("boards", "ad-library");
+  cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
   return query(
     (sql) => sql<{ ad_id: string; board_id: string; board: string; color: string }[]>`
       select ad_id, board_id, board, color from (
@@ -132,6 +153,7 @@ export async function createBoardRow(name: string, opts: { adIds?: string[]; col
     returning id`;
   const ids = (opts.adIds ?? []).filter((i) => ID.test(i)).slice(0, 500);
   if (ids.length) await sql`insert into public.board_items (board_id, ad_id) select ${row!.id}::uuid, unnest(${ids}::uuid[]) on conflict do nothing`;
+  revalidateTag("boards", { expire: 0 });
   return row!.id;
 }
 
@@ -147,11 +169,13 @@ export async function updateBoard(id: string, patch: { name?: string; descriptio
   }
   if (patch.description !== undefined) await sql`update public.boards set description = ${patch.description?.trim().slice(0, 280) || null}, updated_at = now() where id = ${id}`;
   if (patch.color !== undefined && BOARD_COLORS.includes(patch.color as BoardColor)) await sql`update public.boards set color = ${patch.color}, updated_at = now() where id = ${id}`;
+  revalidateTag("boards", { expire: 0 });
 }
 
 export async function deleteBoardRow(id: string): Promise<void> {
   if (!ID.test(id)) throw new Error("Invalid board");
   await sqlOrThrow()`delete from public.boards where id = ${id}`;
+  revalidateTag("boards", { expire: 0 });
 }
 
 /** Bulk changes to a board's ads: remove them, copy or move them to another board, or set one ad's note. */
@@ -164,6 +188,7 @@ export async function boardItems(
   if (body.action === "note") {
     if (!ID.test(body.adId)) throw new Error("Invalid ad");
     await sql`update public.board_items set note = ${body.note.trim().slice(0, 1000) || null} where board_id = ${id} and ad_id = ${body.adId}`;
+    revalidateTag("boards", { expire: 0 });
     return { changed: 1 };
   }
   const ids = body.adIds.filter((i) => ID.test(i)).slice(0, 500);
@@ -171,11 +196,13 @@ export async function boardItems(
   if (body.action === "add") {
     const r = await sql`insert into public.board_items (board_id, ad_id) select ${id}::uuid, unnest(${ids}::uuid[]) on conflict do nothing`;
     await sql`update public.boards set updated_at = now() where id = ${id}`;
+    revalidateTag("boards", { expire: 0 });
     return { changed: r.count };
   }
   if (body.action === "remove") {
     const r = await sql`delete from public.board_items where board_id = ${id} and ad_id = any(${ids}::uuid[])`;
     await sql`update public.boards set updated_at = now() where id = ${id}`;
+    revalidateTag("boards", { expire: 0 });
     return { changed: r.count };
   }
   if (!body.to || !ID.test(body.to) || body.to === id) throw new Error("Pick another board");
@@ -189,5 +216,6 @@ export async function boardItems(
     await tx`update public.boards set updated_at = now() where id in (${id}, ${to})`;
     return ins.count;
   });
+  revalidateTag("boards", { expire: 0 });
   return { changed: body.action === "move" ? ids.length : r };
 }

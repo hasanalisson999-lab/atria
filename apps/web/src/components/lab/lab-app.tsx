@@ -1,23 +1,29 @@
 "use client";
 
-import { AlertCircle, ChevronsLeft, ChevronsRight, Clapperboard, Images, Lightbulb, Loader2, Palette, RefreshCw, RotateCcw, ScanText, Shuffle, Target, WandSparkles, type LucideIcon } from "lucide-react";
+import { AlertCircle, ChevronsLeft, ChevronsRight, Clapperboard, Images, Lightbulb, Loader2, MessageSquare, Palette, RefreshCw, RotateCcw, ScanText, Shuffle, Settings2, Target, WandSparkles, type LucideIcon } from "@/components/icons";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrandAvatar } from "@/components/brand-avatar";
+import { toast } from "sonner";
+
 import { AdGrid } from "@/components/feed/ad-grid";
+import { CreatorSearch } from "@/components/brands/creator-search";
+import { useSettingsModal } from "@/components/settings/settings-modal";
 import type { FeedAd } from "@/lib/server/ads";
 import type { Branding, Ideas, LabEntry, LabSection, Positioning, Remix, Scripts } from "@/lib/server/lab";
 import { useFold } from "@/lib/fold";
 import { setPath } from "@/lib/slop";
+import { Hero } from "@/components/shell/hero";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { HumanCheck } from "./human-check";
 import { ago, card, EASE, HumanBadge, useSlop, Writing } from "./lab-ui";
+import { LabChatView, type BringToScriptPayload, type LabChatMessage } from "./script-chat-composer";
 import { ScriptsView } from "./scripts-view";
 import { BrandingView, IdeasView, PositioningView, RemixView } from "./strategy-views";
 
-export type LabTab = "scripts" | "check" | "positioning" | "branding" | "ideas" | "inspiration" | "remix";
+export type LabTab = "scripts" | "chat" | "check" | "positioning" | "branding" | "ideas" | "inspiration" | "organic" | "remix";
 
 interface NavEntry {
   id: LabTab;
@@ -44,31 +50,41 @@ const GROUPS: { label: string; items: NavEntry[] }[] = [
     ],
   },
   {
-    label: "Research",
-    items: [{ id: "inspiration", label: "Inspiration", icon: Images, title: "Inspiration", blurb: "Your competitors' ads that have run the longest. Open one and press Remix to make your own version." }],
+    label: "Assistant",
+    items: [
+      { id: "chat", label: "Chat", icon: MessageSquare, title: "Chat", blurb: "Ask anything about hooks, angles, or scripts — then bring any idea straight into Scripts." },
+    ],
   },
+];
+/** Kept reachable by direct URL (/lab/inspiration, /lab/organic) while hidden from the sidebar UI. */
+const HIDDEN_NAV: NavEntry[] = [
+  { id: "inspiration", label: "Inspiration", icon: Images, title: "Inspiration", blurb: "Your competitors' ads that have run the longest. Open one and press Remix to make your own version." },
+  { id: "organic", label: "Organic content", icon: Clapperboard, title: "Organic content", blurb: "Find TikTok creators talking about a brand or product." },
 ];
 const REMIX: NavEntry = { id: "remix", label: "Remix", icon: Shuffle, title: "Remix", blurb: "Three versions of a proven ad, rewritten for your brand." };
 
-const TABS = new Set<LabTab>(["scripts", "check", "positioning", "branding", "ideas", "inspiration", "remix"]);
+const TABS = new Set<LabTab>(["scripts", "chat", "check", "positioning", "branding", "ideas", "inspiration", "organic", "remix"]);
 const AI_TABS: Partial<Record<LabTab, LabSection>> = { scripts: "scripts", positioning: "positioning", branding: "branding", ideas: "ideas", remix: "remix" };
 
 /** The Brand Lab: organic scripts, a human-writing check, positioning, branding, ad ideas and real-ad inspiration. */
 export function LabApp({
   brand,
+  creatorScope,
   entries: initialEntries,
   profile,
   inspiration,
   remix,
 }: {
   brand: { name: string; logo: string | null; products: string; price: string | null; category: string };
+  creatorScope: React.ComponentProps<typeof CreatorSearch>["scope"];
   entries: Partial<Record<LabSection, LabEntry>>;
   profile: string;
   inspiration: FeedAd[];
   remix: { adId: string; entry: LabEntry | null } | null;
 }) {
   // The URL is the source of truth: /lab/<section>[/<scriptId or adId>].
-  const parts = usePathname().split("/").filter(Boolean);
+  const router = useRouter();
+    const parts = usePathname().split("/").filter(Boolean);
   const tab: LabTab = TABS.has(parts[1] as LabTab) && (parts[1] !== "remix" || remix) ? (parts[1] as LabTab) : "scripts";
   const scriptId = tab === "scripts" ? (parts[2] ?? null) : null;
   // The chapter of a document section: /lab/positioning/taglines, /lab/ideas/3, /lab/remix/<adId>/v2.
@@ -76,16 +92,17 @@ export function LabApp({
   const [entries, setEntries] = useState<Partial<Record<LabSection, LabEntry>>>({ ...initialEntries, ...(remix?.entry ? { remix: remix.entry } : {}) });
   const [busy, setBusy] = useState<Partial<Record<LabSection, boolean>>>({});
   const [errors, setErrors] = useState<Partial<Record<LabSection, string>>>({});
+  const [chatMessages, setChatMessages] = useState<LabChatMessage[]>([]);
+  const [bringingId, setBringingId] = useState<string | null>(null);
   const started = useRef(new Set<string>());
-  const [folded, toggleFold] = useFold("labnav");
 
   // Switching sections is instant (no server round trip) but still a real history entry, so Back works.
   const setTab = (t: LabTab) => {
     if (t === tab) return;
+    if (t === "inspiration") { router.push("/lab/inspiration"); return; }
     window.history.pushState(null, "", t === "remix" && remix ? `/lab/remix/${remix.adId}` : `/lab/${t}`);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  // Picking a script replaces the URL (no history entry per click), so a refresh reopens it.
   // Picking a script or a chapter is a real history entry, so Back returns to the previous one.
   const selectScript = useCallback((id: string | null) => {
     const url = id ? `/lab/scripts/${id}` : "/lab/scripts";
@@ -136,6 +153,42 @@ export function LabApp({
     [remix?.adId],
   );
 
+  const bringToScripts = useCallback(
+    async (messageId: string, payload: BringToScriptPayload) => {
+      setBringingId(messageId);
+      try {
+        const res = await fetch("/api/lab/scripts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            topic: payload.topic,
+            platform: payload.platform,
+            length: payload.length,
+            format: payload.format === "Any format" ? undefined : payload.format,
+            model: payload.model,
+            effort: payload.effort,
+          }),
+        });
+        const j = (await res.json()) as { ok: true; entry: LabEntry } | { ok: false; error: string };
+        if (!j.ok) {
+          toast.error(j.error);
+          return;
+        }
+        setEntries((x) => ({ ...x, scripts: j.entry }));
+        const first = ((j.entry.data as Scripts | undefined)?.scripts ?? [])[0];
+        const target = first ? `/lab/scripts/${first.id}` : "/lab/scripts";
+        window.history.pushState(null, "", target);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        toast.success("Brought idea into Video scripts");
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Could not turn idea into a script.");
+      } finally {
+        setBringingId(null);
+      }
+    },
+    [],
+  );
+
   // A section that was never generated is written the first time it's opened.
   useEffect(() => {
     const section = AI_TABS[tab];
@@ -144,79 +197,35 @@ export function LabApp({
     void run(section);
   }, [tab, entries, run]);
 
-  const all = [...GROUPS.flatMap((g) => g.items), REMIX];
+  const all = [...GROUPS.flatMap((g) => g.items), ...HIDDEN_NAV, REMIX];
   const current = all.find((n) => n.id === tab) ?? all[0]!;
   const section = AI_TABS[tab] ?? null;
   const entry = section ? entries[section] : undefined;
   const scriptCount = ((entries.scripts?.data as Scripts | undefined)?.scripts ?? []).length;
-  const counts: Partial<Record<LabTab, number>> = { scripts: scriptCount || undefined, inspiration: inspiration.length || undefined };
-  const groups = remix ? [...GROUPS.slice(0, 2), { ...GROUPS[2]!, items: [...GROUPS[2]!.items, REMIX] }] : GROUPS;
+  const counts: Partial<Record<LabTab, number>> = { scripts: scriptCount || undefined, chat: chatMessages.length ? Math.ceil(chatMessages.length / 2) : undefined };
+  // Scripts and chat are places to work in: they start at the top, without an opening.
+  const workspace = tab === "scripts" || tab === "chat";
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[228px_minmax(0,1fr)] lg:gap-10 lg:transition-[grid-template-columns] lg:duration-300 in-data-[labnav=collapsed]:lg:grid-cols-[52px_minmax(0,1fr)] in-data-[labnav=collapsed]:lg:gap-8">
-      {/* Lab navigation */}
-      <aside className="flex flex-col gap-5 lg:sticky lg:top-20 lg:h-fit">
-        <div className={cn(card, "flex items-center gap-3 p-3 in-data-[labnav=collapsed]:lg:border-0 in-data-[labnav=collapsed]:lg:bg-transparent in-data-[labnav=collapsed]:lg:p-0 in-data-[labnav=collapsed]:lg:shadow-none")} title={brand.name}>
-          <BrandAvatar name={brand.name} src={brand.logo} className="size-11 shrink-0 rounded-xl in-data-[labnav=collapsed]:lg:size-[52px]" />
-          <div className="flex min-w-0 flex-col in-data-[labnav=collapsed]:lg:hidden">
-            <span className="truncate text-[1.02rem] leading-tight font-semibold tracking-[-0.02em]">{brand.name}</span>
-            <span className="truncate text-xs text-muted-foreground">{[brand.category, brand.price].filter(Boolean).join(" · ")}</span>
-          </div>
-          <Link href="/settings" className="ml-auto shrink-0 in-data-[labnav=collapsed]:lg:hidden rounded-md px-1.5 py-1 text-xs text-muted-foreground hover:bg-secondary hover:text-foreground">
-            Edit
-          </Link>
-        </div>
-        <nav className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 lg:flex-col lg:gap-5 lg:overflow-visible" aria-label="Brand Lab">
-          {groups.map((g) => (
-            <div key={g.label} className="flex shrink-0 gap-1 lg:flex-col lg:gap-0.5">
-              <span className="hidden px-3 pb-1 text-[0.68rem] in-data-[labnav=collapsed]:lg:invisible in-data-[labnav=collapsed]:lg:h-3 in-data-[labnav=collapsed]:lg:p-0 font-medium tracking-[0.12em] text-muted-foreground/80 uppercase lg:block">{g.label}</span>
-              {g.items.map((n) => {
-                const on = n.id === tab;
-                const Icon = n.icon;
-                const isBusy = AI_TABS[n.id] && busy[AI_TABS[n.id]!];
-                return (
-                  <button
-                    key={n.id}
-                    onClick={() => setTab(n.id)}
-                    title={n.label}
-                    className={cn("relative flex h-9 shrink-0 items-center gap-2.5 rounded-xl px-3 in-data-[labnav=collapsed]:lg:w-[52px] in-data-[labnav=collapsed]:lg:justify-center in-data-[labnav=collapsed]:lg:px-0 text-left text-sm transition-colors", on ? "font-semibold text-foreground" : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground")}
-                  >
-                    {on && <motion.span layoutId="lab-nav" className="absolute inset-0 rounded-xl bg-secondary" transition={{ type: "spring", stiffness: 520, damping: 42 }} />}
-                    <Icon className={cn("relative size-4 shrink-0", on && "text-foreground")} />
-                    <span className="relative whitespace-nowrap in-data-[labnav=collapsed]:lg:sr-only">{n.label}</span>
-                    {isBusy ? (
-                      <Loader2 className="relative ml-auto size-3.5 animate-spin text-muted-foreground in-data-[labnav=collapsed]:lg:absolute in-data-[labnav=collapsed]:lg:top-0.5 in-data-[labnav=collapsed]:lg:right-0.5 in-data-[labnav=collapsed]:lg:size-3" />
-                    ) : counts[n.id] ? (
-                      <span className="relative ml-auto text-xs font-normal text-muted-foreground tabular-nums in-data-[labnav=collapsed]:lg:hidden">{counts[n.id]}</span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-        <button
-          type="button"
-          onClick={toggleFold}
-          title={folded ? "Show the menu" : "Fold the menu"}
-          aria-label={folded ? "Show the Brand Lab menu" : "Fold the Brand Lab menu"}
-          aria-expanded={!folded}
-          className="hidden h-8 items-center gap-2 rounded-xl px-3 text-xs text-muted-foreground transition-colors hover:bg-secondary/70 hover:text-foreground lg:inline-flex in-data-[labnav=collapsed]:lg:w-[52px] in-data-[labnav=collapsed]:lg:justify-center in-data-[labnav=collapsed]:lg:px-0"
-        >
-          {folded ? <ChevronsRight className="size-4" /> : <ChevronsLeft className="size-4" />}
-          <span className="in-data-[labnav=collapsed]:lg:sr-only">Fold menu</span>
-        </button>
-      </aside>
+    <div className="flex flex-col gap-8">
+      {workspace ? (
+        <h1 className="sr-only">{current.title}</h1>
+      ) : (
+        <LabHero current={current} section={section} entry={entry} profile={profile} busy={!!(section && busy[section])} onRegenerate={section ? () => void run(section) : undefined} onFix={section ? () => void run(section, { fix: true }) : undefined} />
+      )}
+      <LabNav items={all.filter((n) => n.id !== "remix" || remix)} tab={tab} counts={counts} busy={busy} onPick={setTab} flush={workspace} />
 
-      <div className="flex min-w-0 flex-col gap-7">
-        <Header current={current} section={section} entry={entry} profile={profile} busy={!!(section && busy[section])} onRegenerate={section && section !== "scripts" ? () => void run(section) : undefined} onFix={section && section !== "scripts" ? () => void run(section, { fix: true }) : undefined} />
-
+      <div className="min-w-0">
         <AnimatePresence mode="wait">
           <motion.div key={tab} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.28, ease: EASE }}>
             {tab === "scripts" ? (
-              <ScriptsView selectedId={scriptId} onSelect={selectScript} entry={entries.scripts} busySet={!!busy.scripts} error={errors.scripts} onNewSet={() => void run("scripts")} onEntry={(e) => setEntries((x) => ({ ...x, scripts: e }))} />
+              <ScriptsView selectedId={scriptId} onSelect={selectScript} entry={entries.scripts} busySet={!!busy.scripts} error={errors.scripts} onNewSet={() => void run("scripts")} onOpenChat={() => setTab("chat")} onEntry={(e) => setEntries((x) => ({ ...x, scripts: e }))} />
+            ) : tab === "chat" ? (
+              <LabChatView messages={chatMessages} setMessages={setChatMessages} bringingId={bringingId} onBringToScripts={bringToScripts} />
             ) : tab === "check" ? (
               <HumanCheck />
+            ) : tab === "organic" ? (
+              <CreatorSearch brand={brand.name} scope={creatorScope} />
             ) : tab === "inspiration" ? (
               inspiration.length ? (
                 <AdGrid ads={inspiration} />
@@ -232,7 +241,7 @@ export function LabApp({
             ) : section && errors[section] && !entry ? (
               <div className={cn(card, "flex flex-col items-start gap-3 p-6")}>
                 <p className="text-sm">{errors[section]}</p>
-                <button onClick={() => void run(section)} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-foreground px-4 text-sm font-medium text-background">
+                <button onClick={() => void run(section)} data-variant="primary" className="atria-btn">
                   <RotateCcw className="size-3.5" /> Try again
                 </button>
               </div>
@@ -259,57 +268,76 @@ export function LabApp({
   );
 }
 
-function Header({
-  current,
-  section,
-  entry,
-  profile,
-  busy,
-  onRegenerate,
-  onFix,
-}: {
-  current: NavEntry;
-  section: LabSection | null;
-  entry?: LabEntry;
-  profile: string;
-  busy: boolean;
-  onRegenerate?: () => void;
-  onFix?: () => void;
-}) {
-  // Scripts carry their own per-script check; strategy sections get one badge for the whole page.
-  const hits = useSlop(section && section !== "scripts" ? entry?.data : null);
+/** All of the Lab in one line. It sticks to the top so another page is always one press away. */
+function LabNav({ items, tab, counts, busy, onPick, flush }: { items: NavEntry[]; tab: LabTab; counts: Partial<Record<LabTab, number>>; busy: Partial<Record<LabSection, boolean>>; onPick: (tab: LabTab) => void; flush: boolean }) {
+  const { openSettings, prefetchSettings } = useSettingsModal();
   return (
-    <header className="flex flex-col gap-4 border-b pb-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex max-w-2xl flex-col gap-2">
-          <span className="text-[0.72rem] font-medium tracking-[0.14em] text-muted-foreground uppercase">Brand Lab</span>
-          <h1 className="text-[2.1rem] leading-none font-semibold tracking-[-0.03em] sm:text-[2.4rem]">{current.title}</h1>
-          <p className="text-[0.95rem] leading-relaxed text-muted-foreground">{current.blurb}</p>
-        </div>
-        {onRegenerate && entry && (
-          <div className="flex items-center gap-2">
-            {onFix && hits.length > 0 && (
-              <button onClick={onFix} disabled={busy} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-warn-soft px-4 text-sm font-medium text-warn transition-opacity hover:opacity-80 disabled:opacity-60" title="Rewrite only the flagged lines">
-                <WandSparkles className="size-3.5" /> Fix {hits.length} AI pattern{hits.length === 1 ? "" : "s"}
-              </button>
+    <div className={cn("sticky top-(--sticky-top) z-20 -mx-4 flex items-center gap-2 border-b bg-background px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8", flush ? "-mt-6 lg:-mt-8" : "-mt-8")}>
+      <nav aria-label="Brand Lab" className="no-scrollbar -ml-3 flex min-w-0 flex-1 overflow-x-auto">
+        {items.map((n) => {
+          const on = n.id === tab;
+          const loading = AI_TABS[n.id] && busy[AI_TABS[n.id]!];
+          return (
+            <button
+              key={n.id}
+              type="button"
+              onClick={() => onPick(n.id)}
+              aria-current={on ? "page" : undefined}
+              className={cn("relative flex h-14 shrink-0 items-center gap-2 px-3 font-display text-sm font-medium tracking-[-0.01em] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", on ? "text-foreground" : "text-muted-foreground hover:text-foreground")}
+            >
+              {n.label}
+              {loading ? <Loader2 className="size-3.5 animate-spin" /> : counts[n.id] ? <span className="text-xs opacity-60 tabular-nums">{counts[n.id]}</span> : null}
+              {on && <motion.span layoutId="lab-nav" className="absolute inset-x-3 bottom-0 h-1 bg-[var(--c-green)]" transition={{ type: "spring", stiffness: 480, damping: 40 }} />}
+            </button>
+          );
+        })}
+      </nav>
+      <Button variant="ghost" onMouseEnter={prefetchSettings} onClick={() => openSettings("brand")} icon={<Settings2 />} aria-label="Brand settings" title="Brand settings" />
+    </div>
+  );
+}
+
+const LAB_ART: Partial<Record<LabTab, React.ComponentProps<typeof Hero>["art"]>> = {
+  check: [["lens", 22, 12, 132, -8], ["mug", 62, 44, 100, 6], ["asterisk", 60, 8, 44], ["heart", 8, 68, 40, -10]],
+  positioning: [["flask", 24, 10, 136, -5], ["megaphone", 62, 42, 104, 6], ["asterisk", 60, 6, 44], ["gem", 6, 64, 52, -10]],
+  branding: [["cube", 22, 14, 124, -6], ["heart", 64, 48, 84, 10], ["asterisk", 58, 8, 48], ["cloud", 80, 6, 58]],
+  ideas: [["flask", 22, 10, 136, 6], ["clapper", 62, 42, 104, 8], ["asterisk", 58, 6, 44], ["gem", 6, 66, 50, -8]],
+  inspiration: [["crate", 22, 12, 132, -4], ["shoe", 62, 44, 108, -10], ["heart", 60, 8, 42, 8], ["asterisk", 8, 68, 42]],
+  organic: [["clapper", 22, 14, 128, -6], ["mug", 64, 46, 96, 6], ["heart", 60, 8, 44, 10], ["cloud", 80, 4, 58]],
+  remix: [["cube", 24, 12, 128, 6], ["clapper", 62, 46, 100, -6], ["asterisk", 58, 6, 44], ["heart", 8, 68, 42, -10]],
+};
+
+function LabHero({ current, section, entry, profile, busy, onRegenerate, onFix }: { current: NavEntry; section: LabSection | null; entry?: LabEntry; profile: string; busy: boolean; onRegenerate?: () => void; onFix?: () => void }) {
+  const hits = useSlop(section && section !== "scripts" ? entry?.data : null);
+  const written = section && section !== "scripts" && entry;
+  return (
+    <Hero
+      label="Brand Lab"
+      tone="green"
+      title={current.title}
+      blurb={current.blurb}
+      art={LAB_ART[current.id] ?? LAB_ART.ideas!}
+      actions={
+        written && (
+          <>
+            {onRegenerate && (
+              <Button variant="primary" onClick={onRegenerate} loading={busy} icon={<RefreshCw />}>
+                {busy ? "Rewriting" : "Rewrite all"}
+              </Button>
             )}
-          <button onClick={onRegenerate} disabled={busy} className="inline-flex h-9 items-center gap-1.5 rounded-full border bg-card px-4 text-sm font-medium shadow-[var(--shadow-card)] transition-colors hover:bg-secondary disabled:opacity-60">
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} {busy ? "Rewriting…" : "Rewrite all"}
-          </button>
-          </div>
-        )}
-      </div>
-      {section && section !== "scripts" && entry && (
-        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <HumanBadge hits={hits} fixed={entry.fixed} />
-          <span>Written {ago(entry.createdAt)}</span>
-          {entry.profile !== profile && section !== "remix" && (
-            <span className="inline-flex h-7 items-center gap-1 rounded-full bg-warn-soft px-2.5 font-medium text-warn">
-              <AlertCircle className="size-3.5" /> Your brand details changed since. Rewrite to update.
+            {onFix && hits.length > 0 && (
+              <Button onClick={onFix} disabled={busy} icon={<WandSparkles />} title="Rewrite only the flagged lines">
+                Fix {hits.length} AI {hits.length === 1 ? "pattern" : "patterns"}
+              </Button>
+            )}
+            <span className="flex flex-wrap items-center gap-2 pl-2 text-[13px] text-muted-foreground">
+              <HumanBadge hits={hits} fixed={entry.fixed} />
+              Written {ago(entry.createdAt)}
+              {entry.profile !== profile && section !== "remix" && <span className="text-warn">Your brand details changed since. Rewrite to update.</span>}
             </span>
-          )}
-        </div>
-      )}
-    </header>
+          </>
+        )
+      }
+    />
   );
 }

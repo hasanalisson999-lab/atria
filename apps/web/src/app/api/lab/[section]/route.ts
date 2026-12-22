@@ -1,14 +1,32 @@
+import type { Provider, ThinkingEffort } from "@signal/shared/ai";
 import { editLab, fixLab, generateLab, LAB_SECTIONS, type LabSection } from "@/lib/server/lab";
 
 export const maxDuration = 120;
 
-/** Generate (or regenerate) one Brand Lab section, or { fix: true } to clean its AI patterns. Body: { adId? } for remix; { topic, platform, length, format } for one script. */
+const PROVIDERS = new Set<Provider>(["gemini", "groq", "openrouter"]);
+const EFFORTS = new Set<ThinkingEffort>(["low", "medium", "high"]);
+
+/** Generate (or regenerate) one Brand Lab section, or { fix: true } to clean its AI patterns. Body: { adId? } for remix; { topic, platform, length, format, model, effort } for one script. */
 export async function POST(req: Request, ctx: { params: Promise<{ section: string }> }) {
   const { section } = await ctx.params;
   if (!LAB_SECTIONS.includes(section as LabSection)) return Response.json({ ok: false, error: "Unknown section" }, { status: 400 });
-  const body = (await req.json().catch(() => ({}))) as { adId?: string; topic?: string; platform?: string; length?: string; format?: string; fix?: boolean };
+  const body = (await req.json().catch(() => ({}))) as {
+    adId?: string;
+    topic?: string;
+    platform?: string;
+    length?: string;
+    format?: string;
+    fix?: boolean;
+    model?: { provider?: string; id?: string } | null;
+    effort?: string;
+  };
   const adId = body.adId && /^[0-9a-f-]{36}$/i.test(body.adId) ? body.adId : null;
   if (section === "remix" && !adId) return Response.json({ ok: false, error: "Pick an ad to remix" }, { status: 400 });
+  const model =
+    body.model && PROVIDERS.has(body.model.provider as Provider) && typeof body.model.id === "string" && body.model.id.trim()
+      ? { provider: body.model.provider as Provider, id: body.model.id.trim() }
+      : null;
+  const effort = EFFORTS.has(body.effort as ThinkingEffort) ? (body.effort as ThinkingEffort) : null;
   try {
     // { fix: true } rewrites only the lines the human check flags; everything else stays as it is.
     if (body.fix) return Response.json({ ok: true, entry: await fixLab(section as LabSection, adId) });
@@ -18,6 +36,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ section: strin
       platform: body.platform ?? null,
       length: body.length ?? null,
       format: body.format ?? null,
+      model,
+      effort,
     });
     return Response.json({ ok: true, entry });
   } catch (e) {

@@ -1,40 +1,62 @@
-"use server";
+﻿"use server";
 
 import { categoryById } from "@signal/shared";
 import { after } from "next/server";
-import { missingBrands, seedCategoryBrands, seedRegistry, type SeedProgress } from "@/lib/server/category-seed";
-import { getBackgroundSql, getSql, isUnavailable } from "@/lib/server/db";
+import { fromPostgresJs } from "@signal/shared/db";
+import { refreshBrandMetrics } from "@/lib/server/brand-metrics";
+import { wakeCollection } from "@/lib/server/collection-wake";
+import { missingBrands } from "@/lib/server/category-seed";
+import { getSql, isUnavailable } from "@/lib/server/db";
+import { beginIngestion, jobKey, progress, readIngestion, runIngestionQueue, type JobProgress } from "@/lib/server/ingestion";
 
-/** Starts pulling a category's brands in the background (returns at once; poll categoryStatus). */
-export async function seedCategory(categoryId: string, max = 8): Promise<{ ok: true; started: boolean; remaining: number } | { ok: false; error: string }> {
-  if (!categoryById(categoryId)) return { ok: false, error: "Unknown category" };
+async function runCategoryActionNow(sql: ReturnType<typeof getSql>, key: string) {
+  if (isUnavailable(sql)) return;
+  let steps = 0;
+  try {
+    steps = await runIngestionQueue(45_000, key);
+    if (steps > 0) await refreshBrandMetrics(true);
+  } catch (err) {
+    console.error("category-action after", key, err instanceof Error ? err.message : String(err));
+  }
+  if (steps === 0) {
+    await wakeCollection(fromPostgresJs(sql), { ingestionKey: key }).catch(() => undefined);
+  }
+}
+
+/** Accept any positive integer target; collection continues beyond the curated catalog. */
+export async function seedCategory(categoryId: string, target = 100): Promise<{ ok: true; started: boolean; job: JobProgress } | { ok: false; error: string }> {
   const sql = getSql();
   if (isUnavailable(sql)) return { ok: false, error: sql.reason };
-  if (seedRegistry.get(categoryId)?.state === "running") return { ok: true, started: false, remaining: 0 };
-  const remaining = (await missingBrands(sql, categoryId)).length;
-  if (!remaining) return { ok: true, started: false, remaining: 0 };
-  seedRegistry.set(categoryId, { state: "running", total: Math.min(max, remaining), done: 0, added: [], skipped: [], ads: 0 });
-  const fgSql = sql;
-  after(async () => {
-    // Background work runs on its own pool so it never takes the connections pages need.
-    const bgSql = getBackgroundSql();
-    const sql = isUnavailable(bgSql) ? fgSql : bgSql;
-    const update = (p: Partial<SeedProgress>) => seedRegistry.set(categoryId, { ...seedRegistry.get(categoryId)!, ...p });
-    try {
-      await seedCategoryBrands(sql, categoryId, Math.min(Math.max(max, 1), 12), update);
-      update({ state: "done", finishedAt: Date.now() });
-    } catch (e) {
-      update({ state: "error", error: e instanceof Error ? e.message.slice(0, 200) : String(e), finishedAt: Date.now() });
-    }
-  });
-  return { ok: true, started: true, remaining };
+  try {
+    const previous = await readIngestion(sql, "category", categoryId);
+    const job = await beginIngestion(sql, "category", categoryId, target);
+    const key = jobKey("category", categoryId);
+    after(async () => { await runCategoryActionNow(sql, key); });
+    return { ok: true, started: previous?.state !== "running", job };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : "Could not start brand discovery" };
+  }
 }
 
-export async function categoryStatus(categoryId: string): Promise<SeedProgress | null> {
-  return seedRegistry.get(categoryId) ?? null;
+export async function addCategoryCreatives(categoryId: string, target = 60): Promise<{ ok: true; job: JobProgress } | { ok: false; error: string }> {
+  const sql = getSql();
+  if (isUnavailable(sql)) return { ok: false, error: sql.reason };
+  try {
+    const job = await beginIngestion(sql, "creatives", categoryId, target);
+    const key = jobKey("creatives", categoryId);
+    after(async () => { await runCategoryActionNow(sql, key); });
+    return { ok: true, job };
+  } catch (e) { return { ok: false, error: e instanceof Error ? e.message : "Could not start creative collection" }; }
 }
 
-/** How many catalog brands of a category are not in the library yet. */
+export async function categoryStatus(categoryId: string): Promise<JobProgress | null> {
+  if (!categoryById(categoryId)) return null;
+  const sql = getSql();
+  if (isUnavailable(sql)) return null;
+  return progress(await readIngestion(sql, "category", categoryId));
+}
+
+/** This is the curated head start, not a limit on how many brands can be discovered. */
 export async function categoryRemaining(categoryId: string): Promise<number> {
   const sql = getSql();
   if (isUnavailable(sql)) return 0;

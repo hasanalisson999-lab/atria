@@ -1,4 +1,4 @@
-import { AlertTriangle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, type LucideIcon } from "@/components/icons";
 import { Chip } from "@/components/page-header";
 import { cn } from "@/lib/utils";
 
@@ -18,13 +18,11 @@ export function EmptyState({
   className?: string;
 }) {
   return (
-    <div className={cn("relative flex flex-col items-center justify-center gap-4 overflow-hidden rounded-[24px] border bg-card px-6 py-16 text-center", className)}>
-      <div className="grid size-12 place-items-center rounded-2xl bg-secondary">
-        <Icon className="size-5" strokeWidth={1.75} />
-      </div>
+    <div className={cn("relative flex flex-col items-center justify-center gap-4 overflow-hidden border bg-card px-6 py-16 text-center", className)}>
+      <Icon className="size-7" />
       {phase !== undefined && <Chip tone="pink">Phase {phase}</Chip>}
       <div className="flex max-w-md flex-col gap-2">
-        <h3 className="font-display text-xl font-semibold tracking-[-0.03em]">{title}</h3>
+        <h3 className="font-display text-xl font-semibold tracking-[-0.02em]">{title}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">{description}</p>
       </div>
       {children}

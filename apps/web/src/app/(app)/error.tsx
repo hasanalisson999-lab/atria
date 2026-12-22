@@ -1,18 +1,21 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
-import { PillButton } from "@/components/ui/pill-button";
+import { Art } from "@/components/art/objects";
+import { RotateCcw } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 
 export default function AppError({ error, retry }: { error: unknown; retry: () => void }) {
   const message = error instanceof Error ? error.message : "Unexpected error.";
   return (
-    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-5 text-center">
-      <span className="eyebrow">Something broke</span>
-      <h1 className="font-display display-tight text-3xl font-semibold">This page hit an error.</h1>
-      <p className="max-w-md text-sm text-muted-foreground">{message}</p>
-      <PillButton variant="ink" onClick={() => retry()} icon={<RotateCcw className="size-4" />}>
+    <div className="flex min-h-[60vh] flex-col items-start justify-center gap-5">
+      <Art name="mug" className="size-28" />
+      <h1 className="headline text-[32px] leading-[1.02] sm:text-[44px]">
+        This page <em>broke</em>.
+      </h1>
+      <p className="max-w-md text-base text-muted-foreground">{message}</p>
+      <Button variant="primary" onClick={() => retry()} icon={<RotateCcw />}>
         Try again
-      </PillButton>
+      </Button>
     </div>
   );
 }

@@ -17,9 +17,9 @@ export function LogoMark({ className }: { className?: string }) {
 
 export function Logo({ className, collapsed = false }: { className?: string; collapsed?: boolean }) {
   return (
-    <span className={cn("group/logo inline-flex items-center gap-2", className)}>
-      <LogoMark className="size-8 transition-transform duration-500 ease-[var(--ease-out-quart)] group-hover/logo:-rotate-6 group-hover/logo:scale-105" />
-      {!collapsed && <span className="font-display text-[1.15rem] font-semibold tracking-[-0.045em]">Atria</span>}
+    <span className={cn("group/logo inline-flex shrink-0 items-center gap-3", className)}>
+      <LogoMark className="size-7 shrink-0 transition-transform duration-500 ease-[var(--ease-out-quart)] group-hover/logo:-rotate-6 group-hover/logo:scale-105" />
+      {!collapsed && <span className="font-display text-xl font-semibold tracking-[-0.04em] text-foreground">Atria</span>}
     </span>
   );
 }

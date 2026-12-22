@@ -11,6 +11,12 @@ scripts          one-off tools (source benchmark)
 supabase/migrations  SQL schema (applied with npm run db:migrate)
 ```
 
+The Atria-owned Meta scraper supports exact advertiser IDs, resumable full-library pagination,
+original image/video manifests, cloud creative copies, and saved collection jobs. Collection runs
+in Vercel, with Supabase Cron continuation and R2 storage. See
+[Atria scraper setup and coverage](docs/atria-scraper.md). Primary providers run first and Atria
+is their enabled cloud fallback. Settings also supports explicit Atria-only collection.
+
 ## Setup
 
 1. `npm install`
@@ -28,6 +34,10 @@ supabase/migrations  SQL schema (applied with npm run db:migrate)
 | `npm run db:migrate` | Apply pending migrations |
 | `npm run benchmark` | Show the scraper benchmark plan + cost estimate (spends nothing) |
 | `npm run benchmark -- --confirm` | Run the benchmark (cost-capped, logged to the cost ledger) |
+
+Hosted Postgres integration tests are opt-in with `RUN_DATABASE_TESTS=1` and an isolated, migrated
+`DATABASE_URL`. Do not run them against production: their rolled-back schema changes still take
+locks that can interrupt live collections. The default test command uses fixtures and PGlite.
 
 ## Guardrails
 

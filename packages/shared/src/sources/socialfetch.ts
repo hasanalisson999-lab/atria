@@ -95,6 +95,7 @@ const MAX_PAGES = (limit: number) => Math.min(15, Math.ceil(limit / 30) + 1);
 
 /** Social Fetch: Meta Ad Library by page (~30 ads per credit, cursor pagination). 100 free credits. */
 export const socialFetchProvider: MetaAdsProvider = {
+  paginated: true,
   id: "socialfetch",
   label: "Social Fetch",
   envKey: "SOCIALFETCH_API_KEY",
@@ -102,21 +103,25 @@ export const socialFetchProvider: MetaAdsProvider = {
   async fetchAds(apiKey: string, q: AdQuery) {
     const items: unknown[] = [];
     let units = 0;
-    let cursor: string | null = null;
+    let cursor: string | null = q.cursor ?? null;
     const base = q.pageId ? "https://api.socialfetch.dev/v1/facebook/ad-library/companies/ads" : "https://api.socialfetch.dev/v1/facebook/ad-library/ads/search";
     do {
       const p = new URLSearchParams(q.pageId ? { pageId: q.pageId } : { query: q.q ?? "" });
+      p.set("country", q.country ?? "ALL");
+      p.set("status", q.activeStatus ?? "all");
+      p.set("sortBy", "most-recent");
+      if (q.mediaType) p.set("mediaType", q.mediaType);
       if (cursor) p.set("cursor", cursor);
       const res = await fetchJson<{ data?: { lookupStatus?: string; ads?: SocialFetchAd[]; page?: { nextCursor?: string | null; hasMore?: boolean } }; meta?: { creditsCharged?: number } }>(
         `${base}?${p}`,
-        { headers: { "x-api-key": apiKey }, timeoutMs: 90_000 },
+        { headers: { "x-api-key": apiKey }, timeoutMs: q.singlePage ? 20_000 : 90_000 },
       );
       units += res.meta?.creditsCharged ?? 1;
       if (res.data?.lookupStatus === "not_found") break;
       items.push(...(res.data?.ads ?? []).map(fromSocialFetch));
       cursor = res.data?.page?.hasMore ? (res.data.page.nextCursor ?? null) : null;
-    } while (cursor && items.length < q.limit && units < MAX_PAGES(q.limit));
+    } while (!q.singlePage && cursor && items.length < q.limit && units < MAX_PAGES(q.limit));
     if (!items.length && units === 0) throw new HttpError(502, "socialfetch: empty response");
-    return { items: items.slice(0, q.limit), units };
+    return { items: q.singlePage ? items : items.slice(0, q.limit), units, nextCursor: cursor };
   },
 };

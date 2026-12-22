@@ -14,11 +14,11 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn("stagger flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between", className)}>
+    <div className={cn("ui-page-header stagger flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div className="flex min-w-0 flex-col gap-3">
         {eyebrow && <div className="eyebrow flex items-center gap-2">{eyebrow}</div>}
-        <h1 className="font-display display-tight text-[2.15rem] font-semibold sm:text-[2.75rem]">{title}</h1>
-        {description && <p className="max-w-2xl text-[0.95rem] leading-relaxed text-muted-foreground">{description}</p>}
+        <h1 className="font-display display-tight text-[32px] font-medium sm:text-[2.75rem]">{title}</h1>
+        {description && <p className="max-w-2xl text-base leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -36,7 +36,7 @@ export function Chip({ children, tone = "neutral", className }: { children: Reac
     danger: "bg-destructive/10 text-destructive",
   } as const;
   return (
-    <span className={cn("inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-full px-2.5 font-mono text-[0.68rem] leading-none font-medium tracking-wide", tones[tone], className)}>
+    <span className={cn("inline-flex h-6 w-fit shrink-0 items-center gap-1.5 rounded-md px-2 tabular-nums text-[11px] leading-none font-medium", tones[tone], className)}>
       {tone === "live" && <span className="size-1.5 animate-live rounded-full bg-lime-ink" />}
       {children}
     </span>

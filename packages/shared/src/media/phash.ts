@@ -91,7 +91,7 @@ export function copyKey(body: string | null, headline: string | null, format: st
  */
 export async function dedupeCreatives(
   db: Queryable,
-  opts: { concurrency?: number; log?: (m: string) => void; brandId?: string } = {},
+  opts: { concurrency?: number; log?: (m: string) => void; brandId?: string; limit?: number } = {},
 ): Promise<{ hashed: number; failed: number; groups: number; ads: number }> {
   const log = opts.log ?? (() => {});
   // Fingerprint only what's new (optionally one brand), so a brand sync stays fast.
@@ -100,7 +100,7 @@ export async function dedupeCreatives(
     : await db.query<{ id: string; thumbnail_url: string }>("select id, thumbnail_url from public.ads where thumb_hash is null and thumbnail_url is not null");
   let hashed = 0;
   let failed = 0;
-  const queue = [...todo];
+  const queue = todo.slice(0, opts.limit ?? todo.length);
   const worker = async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
       try {

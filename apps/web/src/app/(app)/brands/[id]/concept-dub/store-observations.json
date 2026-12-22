@@ -1,0 +1,76 @@
+{
+  "observed": "2026-12-21",
+  "items": [
+    {
+      "href": "https://www.oofos.com/products/womens-oolala-sandal-white",
+      "title": "Women's OOlala Sandal - White",
+      "amount": 69.95,
+      "currency": "USD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/products/1400WH_shot2.jpg?v=1762181938"
+    },
+    {
+      "href": "https://www.oofos.com/products/womens-oocoozie-sherpa-mule-cafe-spice",
+      "title": "Women's OOcoozie Sherpa Mule - Café Spice",
+      "amount": 129.95,
+      "currency": "USD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/5277CAFESPI_shot2.jpg?v=1788962334"
+    },
+    {
+      "href": "https://www.oofos.ca/products/womens-oocoozie-thermo-mule-white",
+      "title": "Women's OOcoozie Thermo Mule - White",
+      "amount": 174.95,
+      "currency": "CAD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/5276WHITE_shot2.jpg?v=1757338849"
+    },
+    {
+      "href": "https://www.oofos.com/products/womens-oocloog-limited-edition-clog-nomad-leopard",
+      "title": "Women's OOcloog Limited Edition Clog - Nomad Leopard",
+      "amount": 89.95,
+      "currency": "USD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/1203NOLEOPD_shot2.jpg?v=1783955588"
+    },
+    {
+      "href": "https://oofos.ca/products/womens-oocloog-limited-edition-clog-meadow",
+      "title": "Women's OOcloog Limited Edition Clog - Meadow",
+      "amount": 124.95,
+      "currency": "CAD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/1203BLKMEAD_shot2.jpg?v=1786630766"
+    },
+    {
+      "href": "https://www.oofos.ca/products/womens-ooahh-plus-slide-sandal-black",
+      "title": "Women's OOahh PLUS Slide Sandal - Black",
+      "amount": 109.95,
+      "currency": "CAD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/2200BLACK_shot2.jpg?v=1771015061"
+    },
+    {
+      "href": "https://www.oofos.com/products/mens-oocloog-clog-black",
+      "title": "Men's OOcloog Clog - Black",
+      "amount": 79.95,
+      "currency": "USD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/products/1200BLK_shot2.jpg?v=1762181910"
+    },
+    {
+      "href": "https://www.oofos.com/products/mens-oocloog-plus-clog-black",
+      "title": "Men's Cloog PLUS Clog - Black",
+      "amount": 89.95,
+      "currency": "USD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/2400BLACK_shot2_1.jpg?v=1773864348"
+    },
+    {
+      "href": "https://oofos.com/products/mens-oomy-zen-foliage",
+      "unavailable": true
+    },
+    {
+      "href": "https://oofos.com/products/mens-oomy-stride-mist",
+      "unavailable": true
+    },
+    {
+      "href": "https://oofos.com/products/mens-oomy-stride-low-shoe-electro",
+      "title": "Men's OOmy Stride - Electro (FINAL SALE)",
+      "amount": 49.99,
+      "currency": "USD",
+      "image": "https://cdn.shopify.com/s/files/1/0254/5969/files/5087ELECTRO_shot2.jpg?v=1762182427"
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Queryable } from "../src/db/client.ts";
 import { HttpError } from "../src/retry.ts";
 import { fetchWithFallback, type MetaAdsProvider } from "../src/sources/providers.ts";
+import { brightDataProvider } from "../src/sources/brightdata.ts";
 
 const serpFixture = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "real-serpapi.json"), "utf8")) as unknown[];
 
@@ -34,6 +35,39 @@ const provider = (id: string, impl: MetaAdsProvider["fetchAds"], units = 100): M
 });
 
 describe("free-tier fallback chain", () => {
+  it("checks the entire Bright Data record request against the remaining allowance", async () => {
+    const { db, inserts } = fakeDb({ brightdata: 2990 });
+    const result = await fetchWithFallback(db, { q: "shoes", limit: 60, singlePage: true }, {
+      providers: [{ ...brightDataProvider, fetchAds: async () => { throw new Error("Should be skipped before collection"); } }],
+      env: { BRIGHTDATA_API_TOKEN: "fixture" },
+    });
+    expect(result.tried).toEqual([{ provider: "brightdata", outcome: "free allowance used (2990/3000)" }]);
+    expect(inserts).toHaveLength(0);
+  });
+  it("falls back when a category search has no matching ads and records both attempts", async () => {
+    const { db, inserts } = fakeDb();
+    const a = provider("a", async () => ({ items: [], units: 1 }));
+    const b = provider("b", async () => ({ items: serpFixture, units: 1 }));
+    const r = await fetchWithFallback(db, { q: "running shoes", limit: 30, singlePage: true }, { env: { A_KEY: "k", B_KEY: "k" }, providers: [a, b], acceptAd: ad => ad.brand?.name === "HOKA" });
+    expect(r.provider).toBe("b");
+    expect(r.tried[0]?.outcome).toBe("no matching ads");
+    expect(inserts).toHaveLength(2);
+  });
+
+  it("keeps the async task handle when a fallback is still collecting", async () => {
+    const { db } = fakeDb();
+    const a = provider("a", async () => ({ items: [], units: 1 }));
+    const b = provider("b", async () => ({ items: [], units: 0, pending: true, nextCursor: "task-1" }));
+    const r = await fetchWithFallback(db, { q: "earbuds", limit: 30, singlePage: true }, { env: { A_KEY: "k", B_KEY: "k" }, providers: [a, b], acceptAd: () => true });
+    expect(r).toMatchObject({ provider: "b", pending: true, nextCursor: "task-1" });
+  });
+
+  it("finishes an empty search when every available source has no matches", async () => {
+    const { db } = fakeDb();
+    const a = provider("a", async () => ({ items: [], units: 1 }));
+    const r = await fetchWithFallback(db, { q: "earbuds", limit: 30, singlePage: true }, { env: { A_KEY: "k" }, providers: [a], acceptAd: () => true });
+    expect(r).toMatchObject({ provider: "a", ads: [] });
+  });
   it("uses the first configured provider and logs usage at $0", async () => {
     const { db, inserts } = fakeDb();
     const a = provider("a", async () => ({ items: serpFixture, units: 1 }));
@@ -89,5 +123,32 @@ describe("free-tier fallback chain", () => {
     const { db } = fakeDb({ a: 100 });
     const r = await fetchWithFallback(db, { pageId: "1", limit: 30 }, { env: { A_KEY: "k" }, providers: [provider("a", async () => ({ items: serpFixture, units: 1 }))] });
     expect(r).toMatchObject({ ads: [], provider: null });
+  });
+
+  it("skips depleted account balances even when the local allowance is unused", async () => {
+    const { db, usage } = fakeDb();
+    const calls: string[] = [];
+    const a = provider("a", async () => { calls.push("a"); return { items: serpFixture, units: 1 }; });
+    a.creditBalance = async () => 0;
+    const b = provider("b", async () => { calls.push("b"); return { items: serpFixture, units: 10 }; }, 1000);
+    b.creditBalance = async () => 9;
+    b.pageCost = 10;
+    const c = provider("c", async () => { calls.push("c"); return { items: serpFixture, units: 1 }; });
+    const r = await fetchWithFallback(db, { q: "shoes", limit: 30, singlePage: true }, { env: { A_KEY: "test", B_KEY: "test", C_KEY: "test" }, providers: [a, b, c] });
+    expect(calls).toEqual(["c"]);
+    expect(r.provider).toBe("c");
+    expect(r.tried.slice(0, 2).map((t) => t.outcome)).toEqual(["account credits exhausted", "account credits exhausted"]);
+    expect(usage).toEqual({ c: 1 });
+  });
+
+  it("records the different per-page costs of both new scrapers", async () => {
+    const { db, inserts } = fakeDb();
+    for (const [id, units] of [["sociavault", 1], ["scrapebadger", 10]] as const) {
+      const p = provider(id, async () => ({ items: serpFixture, units }), 1000);
+      p.pageCost = units;
+      const r = await fetchWithFallback(db, { q: "shoes", limit: 30, singlePage: true }, { env: { [p.envKey]: "test" }, providers: [p] });
+      expect(r.provider).toBe(id);
+    }
+    expect(inserts.map((row) => row.slice(0, 4))).toEqual([["sociavault", "keyword-search", 1, 0], ["scrapebadger", "keyword-search", 10, 0]]);
   });
 });
